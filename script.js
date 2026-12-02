@@ -94,24 +94,16 @@ function defaultSettings() {
 
 
 function buildSeedRows() {
-  const pairs = [
-    ['ГЭСН 01-01-018-02', 96],
-    ['ГЭСН 01-02-068-02', 12],
-    ['ГЭСН 06-01-001-01', 4.8],
-    ['ГЭСН 01-02-001-02', 60],
-    ['ГЭСН 06-03-022-01', 24],
-    ['ГЭСН 06-03-022-02', 16]
-  ];
-  let id = 1;
-  return pairs.map(function (pair) {
+  return (EMB.meta?.example?.rows || []).map(function (row, index) {
     return {
-      id: id++,
-      workId: pair[0],
-      volume: pair[1],
+      id: index + 1,
       coeffId: '',
       customCoeff: '',
       manualNorm: '',
-      manualMachineNorm: ''
+      manualMachineNorm: '',
+      ...row,
+      exampleVolume: row.volume,
+      examplePrice: row.quotePrice
     };
   });
 }
@@ -241,6 +233,7 @@ function renderAll() {
   renderSchedule(totals);
   renderEstimate(totals);
   renderBreakdown(totals);
+  renderEstimateSources(totals);
 }
 
 function renderMeta() {
@@ -267,7 +260,9 @@ function renderSummary(totals) {
   el('sum-cost-hint').textContent =
     totals.rows.some(function (item) { return item.calc.incomplete; })
       ? 'Предварительный итог. Заполните недостающие цены ресурсов.'
-      : 'Прямые ' + money(totals.direct) + ' · НР ' + money(totals.nr) + ' · СП ' + money(totals.sp);
+      : totals.rows.some(function (item) { return item.row.volumeBasis; })
+        ? 'Учебный расчёт. Основания объёмов и цен — под сметой.'
+        : 'Прямые ' + money(totals.direct) + ' · НР ' + money(totals.nr) + ' · СП ' + money(totals.sp);
 
   el('sum-payroll').textContent = money(totals.payroll);
   el('sum-labor').textContent = fmt(totals.laborHours, 1) + ' чел.-ч';
@@ -368,6 +363,14 @@ function coeffOptions(row) {
   return html;
 }
 
+function groupEstimate(totals) {
+  const groups = Object.create(null);
+  totals.rows.forEach(function (item) {
+    (groups[item.category] ||= []).push(item);
+  });
+  return groups;
+}
+
 function renderEstimate(totals) {
   const body = el('estimate-body');
   const empty = el('estimate-empty');
@@ -387,12 +390,7 @@ function renderEstimate(totals) {
   empty.hidden = true;
   totalsBox.hidden = false;
 
-  const groups = {};
-  totals.rows.forEach(function (item) {
-    const cat = item.work.category || 'Без раздела';
-    if (!groups[cat]) groups[cat] = [];
-    groups[cat].push(item);
-  });
+  const groups = groupEstimate(totals);
 
   const cats = MGS.orderedCategories(groups);
   let html = '';
@@ -418,13 +416,15 @@ function renderEstimate(totals) {
       const editionNote = work.edition
         ? '<span class="row-edition">' + esc(work.edition) + '</span>'
         : '';
+      const assumptionNote = row.priceBasis && !work.edition
+        ? '<span class="row-edition">Учебная калькуляция</span>' : '';
 
       html += '<tr data-row-id="' + esc(row.id) + '">' +
         '<td class="col-num">' + n + '</td>' +
         '<td class="col-code">' + esc(work.code) + '</td>' +
         '<td class="col-name"><span class="work-name">' + esc(work.name) + '</span>' +
-          machineNote + editionNote + '</td>' +
-        '<td class="col-unit">' + esc(prettyUnit(work.unit)) + '</td>' +
+          machineNote + editionNote + assumptionNote + '</td>' +
+        '<td class="col-unit">' + esc(inputUnit(work)) + '</td>' +
         '<td class="col-vol"><input class="cell-input" type="number" min="0" step="any" ' +
           'data-field="volume" value="' + esc(calc.vol) + '"' +
           ((work.layerThicknessCm || work.code === '01-02-001-02') && row.volumeMode === 'geometry' ? ' readonly title="Измените площадь или толщину в карточке строки"' : '') + ' ' +
@@ -452,6 +452,52 @@ function renderEstimate(totals) {
   el('tot-sp').textContent = money(totals.sp, 2);
   el('tot-rental').textContent = money(totals.rental, 2);
   el('tot-cost').textContent = money(totals.cost, 2);
+}
+
+function estimateSources(totals) {
+  const groups = groupEstimate(totals);
+  return MGS.orderedCategories(groups).flatMap(function (category) { return groups[category]; })
+    .map(function (item, index) {
+      const { row, work, calc } = item;
+      const volumeBasis = row.volumeBasis
+        ? (Number.isFinite(row.exampleVolume) && calc.vol !== row.exampleVolume ? 'Объём изменён. Исходно: ' : '') +
+          'Учебные объёмы. ' + row.volumeBasis
+        : 'Объём введён в смету';
+      let priceBasis;
+      let priceLink = work.source;
+      if (work.priceMode === 'resource') {
+        const regionalPrices = state.meta.resourcePriceBook?.label;
+        priceBasis = [work.edition, regionalPrices ? 'ФГИС ЦС: ' + regionalPrices : 'Ручные цены'].filter(Boolean).join(' · ');
+        const manual = calc.resourceLines.filter(function (resource) { return resource.method === 'Ручной ввод'; }).length;
+        if (manual) priceBasis += ' · ' + manual + ' цен введено вручную';
+        if (calc.incomplete) priceBasis += ' · есть ресурсы без цены';
+      } else if (work.priceMode === 'quote') {
+        priceBasis = row.priceBasis || 'Цена введена вручную';
+        if (Number.isFinite(row.examplePrice) && row.quotePrice !== row.examplePrice) {
+          priceBasis = 'Цена изменена. Исходная калькуляция: ' + priceBasis;
+        }
+        priceBasis = money(row.quotePrice, 2) + ' / ' + inputUnit(work) + ' · ' + priceBasis;
+        priceLink = '';
+      } else {
+        priceBasis = work.edition || 'Расценка из справочника';
+      }
+      return { number: index + 1, code: work.code, name: work.name,
+        volume: calc.vol, unit: inputUnit(work), volumeBasis, priceBasis, priceLink };
+    });
+}
+
+function renderEstimateSources(totals) {
+  el('estimate-source-panel').hidden = !totals.rows.length;
+  const isExample = totals.rows.some(function (item) { return item.row.volumeBasis; });
+  el('estimate-assumptions').textContent = isExample ? EMB.meta.example?.description || '' : '';
+  el('estimate-price-note').textContent = isExample ? EMB.meta.example?.pricing || '' : '';
+  el('estimate-source-body').innerHTML = estimateSources(totals).map(function (item) {
+    const link = /^https?:\/\//i.test(item.priceLink || '')
+      ? ' <a href="' + esc(item.priceLink) + '" target="_blank" rel="noopener">Документ</a>' : '';
+    return '<tr><td>' + item.number + '</td><td>' + esc(item.code) + ' · ' + esc(item.name)
+      + '</td><td>' + fmt(item.volume, 2) + ' ' + esc(item.unit) + '</td><td>' + esc(item.volumeBasis)
+      + '</td><td>' + esc(item.priceBasis) + link + '</td></tr>';
+  }).join('');
 }
 
 function renderBreakdown(totals) {
@@ -490,8 +536,9 @@ function addWorkRow(workId, volume) {
   const work = MGS.findWork(state.works, workId);
   if (!work) return;
   let quotePrice;
+  const assumption = EMB.meta.example?.rows.find(function (item) { return item.workId === work.id; });
   if (work.priceMode === 'quote') {
-    const value = window.prompt('Введите полную цену за ' + inputUnit(work) + ', ₽');
+    const value = window.prompt('Введите полную цену за ' + inputUnit(work) + ', ₽', assumption?.quotePrice ?? '');
     if (value === null) return;
     quotePrice = Number(value.trim().replace(',', '.'));
     if (!Number.isFinite(quotePrice) || quotePrice <= 0) {
@@ -503,6 +550,8 @@ function addWorkRow(workId, volume) {
     id: rowSeq++,
     workId: work.id,
     quotePrice: quotePrice,
+    priceBasis: assumption?.priceBasis,
+    examplePrice: assumption?.quotePrice,
     volume: num(volume),
     coeffId: '',
     customCoeff: '',
@@ -1267,10 +1316,12 @@ function applyImportedData(data) {
 
 function estimateAoa() {
   const totals = currentTotals();
+  const isExample = totals.rows.some(function (item) { return item.row.volumeBasis; });
   const aoa = [
     ['Мини-ГрандСмета — смета типовой КНС'],
     ['Данные от', formatDate(state.meta.updatedAt)],
     ['Цены ресурсных позиций', state.meta.resourcePriceBook?.label || 'Ручной ввод'],
+    ...(isExample ? [[EMB.meta.example.description], [EMB.meta.example.pricing]] : []),
     [totals.rows.some(function (item) { return item.calc.incomplete; }) ? 'Предварительный итог: есть ресурсы без цены' : ''],
     [],
     ['№', 'Шифр', 'Наименование работ', 'Ед. изм.', 'Объём', 'Норма чел.-ч/ед.', 'Коэф.',
@@ -1278,12 +1329,7 @@ function estimateAoa() {
   ];
 
   let n = 0;
-  const groups = {};
-  totals.rows.forEach(function (item) {
-    const cat = item.work.category || 'Без раздела';
-    if (!groups[cat]) groups[cat] = [];
-    groups[cat].push(item);
-  });
+  const groups = groupEstimate(totals);
 
   MGS.orderedCategories(groups).forEach(function (cat) {
     aoa.push([cat]);
@@ -1304,7 +1350,14 @@ function estimateAoa() {
   aoa.push(['Сметная прибыль (СП)', totals.sp]);
   aoa.push(['Аренда техники (справочно)', totals.rental]);
   aoa.push(['ИТОГО по смете', totals.cost]);
-  return { aoa: aoa, totals: totals };
+  const sources = [
+    ['Основания объёмов и цен'],
+    ['№', 'Шифр', 'Наименование работ', 'Объём', 'Ед. изм.', 'Основание объёма', 'Основание цены', 'Документ с нормой']
+  ];
+  estimateSources(totals).forEach(function (item) {
+    sources.push([item.number, item.code, item.name, item.volume, item.unit, item.volumeBasis, item.priceBasis, item.priceLink]);
+  });
+  return { aoa: aoa, totals: totals, sources: sources };
 }
 
 function exportXlsx() {
@@ -1366,6 +1419,11 @@ function exportXlsx() {
     sheet['!cols'] = [12, 22, 18, 38, 12, 18, 14, 18, 10, 9, 14, 14, 30].map(function (wch) { return { wch }; });
     XLSX.utils.book_append_sheet(wb, sheet, 'Ресурсы');
   }
+  if (t.rows.length) {
+    const sheet = XLSX.utils.aoa_to_sheet(built.sources);
+    sheet['!cols'] = [6, 24, 62, 12, 12, 64, 86, 54].map(function (wch) { return { wch }; });
+    XLSX.utils.book_append_sheet(wb, sheet, 'Основания расчёта');
+  }
 
   XLSX.writeFile(wb, 'smeta-kns.xlsx');
   showToast('Excel-файл сформирован');
@@ -1373,7 +1431,7 @@ function exportXlsx() {
 
 function exportCsv() {
   const built = estimateAoa();
-  const csv = built.aoa.map(function (row) {
+  const csv = built.aoa.concat([[]], built.sources).map(function (row) {
     return row.map(function (cell) {
       if (cell == null) return '';
       const s = String(cell);
@@ -1450,12 +1508,12 @@ function bindExport() {
   });
   el('btn-example').addEventListener('click', function () {
     const example = buildSeedRows();
-    if (!state.meta.resourcePriceBook || example.some(function (row) { return !MGS.findWork(state.works, row.workId); })) {
-      showToast('Сначала примените опубликованный справочник через «Обновить данные»');
-      return;
-    }
-    if (state.rows.length && !confirm('Скачать копию текущей сметы и открыть учебный пример ФСНБ-2022?')) return;
+    if (state.rows.length && !confirm('Скачать копию текущей сметы и открыть полную учебную смету КНС?')) return;
     if (state.rows.length) saveProject();
+    const exampleIds = new Set(example.map(function (row) { return row.workId; }));
+    state.works = state.works.filter(function (work) { return !exampleIds.has(work.id); })
+      .concat(EMB.works.filter(function (work) { return exampleIds.has(work.id); }));
+    state.meta = { ...state.meta, resourcePriceBook: clone(EMB.meta.resourcePriceBook) };
     state.rows = example;
     rowSeq = state.rows.length + 1;
     persist();

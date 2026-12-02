@@ -22,7 +22,7 @@
     <div class="toolbar">
       <div class="toolbar-group">
         <button id="btn-add-work" class="btn btn-primary">+ Добавить работу</button>
-        <button id="btn-example" class="btn">Учебный пример ФСНБ-2022</button>
+        <button id="btn-example" class="btn">Полная учебная смета КНС</button>
         <button id="btn-directory" class="btn">Справочник и инструкция</button>
         <button id="btn-resources" class="btn">Цены и ресурсы</button>
         <button id="btn-refresh" class="btn">↻ Обновить данные</button>
@@ -45,7 +45,7 @@
   <!-- ===================== СВОДКА ===================== -->
   <section class="cards-grid" aria-label="Сводка по смете">
     <article class="stat-card stat-card-main">
-      <div class="stat-label">Стоимость работ по смете</div>
+      <div class="stat-label">Итого по смете</div>
       <div class="stat-value" id="sum-cost">0 ₽</div>
       <div class="stat-hint" id="sum-cost-hint">Прямые затраты + НР + СП</div>
     </article>
@@ -243,6 +243,19 @@
           </tr>
         </thead>
         <tbody id="breakdown-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel" id="estimate-source-panel" hidden>
+    <div class="panel-head"><h2>Основания объёмов и цен</h2></div>
+    <p id="estimate-assumptions" class="hint-box"></p>
+    <p id="estimate-price-note" class="hint-box"></p>
+    <p class="hint-box">Цены ресурсов по региону и кварталу — <a href="https://fgiscs.minstroyrf.ru/prices" target="_blank" rel="noopener">ФГИС ЦС</a>.</p>
+    <div class="table-scroll">
+      <table class="breakdown-table">
+        <thead><tr><th>№</th><th>Позиция</th><th>Объём</th><th>Как принят объём</th><th>Источник стоимости</th></tr></thead>
+        <tbody id="estimate-source-body"></tbody>
       </table>
     </div>
   </section>

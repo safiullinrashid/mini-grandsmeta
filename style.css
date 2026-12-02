@@ -1107,6 +1107,8 @@ code {
   .app-main { padding: 0; gap: 8px; }
   .cards-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .stat-card, .panel { box-shadow: none; border: 1px solid #999; break-inside: avoid; }
+  .panel-table, #estimate-source-panel { break-inside: auto; }
+  .estimate-table tr, #estimate-source-panel tr { break-inside: avoid; }
   .two-col { grid-template-columns: 1fr 1fr; gap: 6px; }
   .table-scroll { overflow: visible; border: none; }
   .estimate-table { min-width: 0; font-size: 7.5px; }

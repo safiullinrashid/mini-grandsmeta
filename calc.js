@@ -169,7 +169,7 @@
   function computeTotals(works, rows, rates, coeffs, priceBook) {
     const machines = (rates && rates.machines) || [];
     const list = [];
-    const byCategory = {};
+    const byCategory = Object.create(null);
     const totals = {
       cost: 0, direct: 0, nr: 0, sp: 0, payroll: 0, insurance: 0,
       laborHours: 0, machineHours: 0, billedMachineHours: 0, rental: 0,
@@ -183,7 +183,8 @@
       const work = findWork(works, row.workId);
       if (!work) return;
       const calc = computeRow(work, row, rates, coeffs, machines, priceBook);
-      list.push({ row: row, work: work, calc: calc });
+      const cat = row.section || work.category || 'Без раздела';
+      list.push({ row: row, work: work, calc: calc, category: cat });
       totals.cost += calc.total;
       totals.direct += calc.direct;
       totals.nr += calc.nr;
@@ -202,7 +203,6 @@
       totals.baseMachine += calc.baseMachine;
       totals.baseMaterial += calc.baseMaterial;
 
-      const cat = work.category || 'Без раздела';
       if (!byCategory[cat]) {
         byCategory[cat] = {
           category: cat, count: 0, cost: 0, payroll: 0, laborHours: 0,

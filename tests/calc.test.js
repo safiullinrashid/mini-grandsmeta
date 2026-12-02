@@ -10,7 +10,8 @@ const root = path.join(__dirname, '..');
 const works = JSON.parse(fs.readFileSync(path.join(root, 'data', 'works.json'), 'utf8'));
 const rates = JSON.parse(fs.readFileSync(path.join(root, 'data', 'rates.json'), 'utf8'));
 const coeffs = JSON.parse(fs.readFileSync(path.join(root, 'data', 'coefficients.json'), 'utf8'));
-const priceBook = JSON.parse(fs.readFileSync(path.join(root, 'data', 'meta.json'), 'utf8')).resourcePriceBook;
+const meta = JSON.parse(fs.readFileSync(path.join(root, 'data', 'meta.json'), 'utf8'));
+const priceBook = meta.resourcePriceBook;
 
 let fails = 0;
 
@@ -67,6 +68,13 @@ const modern = works.filter(function (w) { return w.priceMode === 'resource'; })
 check('все ресурсные нормы обеспечены ценами Татарстана',
   modern.length >= 8 && modern.every(function (w) {
     return !MGS.computeRow(w, { volume: w.divisor }, rates, coeffs, rates.machines, priceBook).incomplete;
+  }));
+const example = MGS.computeTotals(works, meta.example.rows, rates, coeffs, priceBook);
+check('учебная смета содержит все восемь этапов и каждую позицию можно посчитать',
+  example.rows.length === meta.example.rows.length && Object.keys(example.byCategory).length === 8 &&
+  example.rows.every(function ({ row, work, calc }) {
+    return row.volume > 0 && Boolean(row.volumeBasis) && calc.total > 0 && !calc.incomplete &&
+      (work.priceMode === 'resource' ? Boolean(work.source) : row.quotePrice > 0 && Boolean(row.priceBasis));
   }));
 const regional = MGS.computeRow(seamWork, { volume: 24, resourcePrices: [null, 400] },
   rates, coeffs, rates.machines, priceBook);
