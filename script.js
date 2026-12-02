@@ -413,17 +413,18 @@ function renderEstimate(totals) {
       const machineNote = calc.machineName
         ? '<span class="row-machine">Техника: ' + esc(calc.machineName) + '</span>'
         : '';
-      const editionNote = work.edition
-        ? '<span class="row-edition">' + esc(work.edition) + '</span>'
-        : '';
-      const assumptionNote = row.priceBasis && !work.edition
-        ? '<span class="row-edition">Учебная калькуляция</span>' : '';
+      const edition = work.priceMode === 'quote' && row.priceBasis
+        ? (Number.isFinite(row.examplePrice) && row.quotePrice !== row.examplePrice
+          ? 'Цена изменена вручную'
+          : row.priceSources?.length ? 'По опубликованным ценам' : 'Расчётное допущение')
+        : work.edition;
+      const editionNote = edition ? '<span class="row-edition">' + esc(edition) + '</span>' : '';
 
       html += '<tr data-row-id="' + esc(row.id) + '">' +
         '<td class="col-num">' + n + '</td>' +
         '<td class="col-code">' + esc(work.code) + '</td>' +
         '<td class="col-name"><span class="work-name">' + esc(work.name) + '</span>' +
-          machineNote + editionNote + assumptionNote + '</td>' +
+          machineNote + editionNote + '</td>' +
         '<td class="col-unit">' + esc(inputUnit(work)) + '</td>' +
         '<td class="col-vol"><input class="cell-input" type="number" min="0" step="any" ' +
           'data-field="volume" value="' + esc(calc.vol) + '"' +
@@ -464,10 +465,14 @@ function estimateSources(totals) {
           'Учебные объёмы. ' + row.volumeBasis
         : 'Объём введён в смету';
       let priceBasis;
-      let priceLink = work.source;
+      let links = [{ label: 'Документ с нормой', url: work.source }];
       if (work.priceMode === 'resource') {
         const regionalPrices = state.meta.resourcePriceBook?.label;
         priceBasis = [work.edition, regionalPrices ? 'ФГИС ЦС: ' + regionalPrices : 'Ручные цены'].filter(Boolean).join(' · ');
+        const priceBook = state.meta.sources?.find(function (source) {
+          return source.collection.startsWith('ФГИС ЦС');
+        });
+        if (regionalPrices && priceBook) links.push({ label: 'ФГИС ЦС · цены ресурсов', url: priceBook.url });
         const manual = calc.resourceLines.filter(function (resource) { return resource.method === 'Ручной ввод'; }).length;
         if (manual) priceBasis += ' · ' + manual + ' цен введено вручную';
         if (calc.incomplete) priceBasis += ' · есть ресурсы без цены';
@@ -477,12 +482,15 @@ function estimateSources(totals) {
           priceBasis = 'Цена изменена. Исходная калькуляция: ' + priceBasis;
         }
         priceBasis = money(row.quotePrice, 2) + ' / ' + inputUnit(work) + ' · ' + priceBasis;
-        priceLink = '';
+        links = Array.isArray(row.priceSources) ? row.priceSources : [];
       } else {
         priceBasis = work.edition || 'Расценка из справочника';
       }
       return { number: index + 1, code: work.code, name: work.name,
-        volume: calc.vol, unit: inputUnit(work), volumeBasis, priceBasis, priceLink };
+        volume: calc.vol, unit: inputUnit(work), volumeBasis, priceBasis,
+        links: links.filter(function (link) {
+          return typeof link?.label === 'string' && typeof link.url === 'string' && /^https?:\/\//i.test(link.url);
+        }) };
     });
 }
 
@@ -492,11 +500,12 @@ function renderEstimateSources(totals) {
   el('estimate-assumptions').textContent = isExample ? EMB.meta.example?.description || '' : '';
   el('estimate-price-note').textContent = isExample ? EMB.meta.example?.pricing || '' : '';
   el('estimate-source-body').innerHTML = estimateSources(totals).map(function (item) {
-    const link = /^https?:\/\//i.test(item.priceLink || '')
-      ? ' <a href="' + esc(item.priceLink) + '" target="_blank" rel="noopener">Документ</a>' : '';
+    const links = item.links.map(function (link) {
+      return '<a href="' + esc(link.url) + '" target="_blank" rel="noopener">' + esc(link.label) + '</a>';
+    }).join(' · ');
     return '<tr><td>' + item.number + '</td><td>' + esc(item.code) + ' · ' + esc(item.name)
       + '</td><td>' + fmt(item.volume, 2) + ' ' + esc(item.unit) + '</td><td>' + esc(item.volumeBasis)
-      + '</td><td>' + esc(item.priceBasis) + link + '</td></tr>';
+      + '</td><td>' + esc(item.priceBasis) + (links ? '<br>' + links : '') + '</td></tr>';
   }).join('');
 }
 
@@ -551,6 +560,7 @@ function addWorkRow(workId, volume) {
     workId: work.id,
     quotePrice: quotePrice,
     priceBasis: assumption?.priceBasis,
+    priceSources: assumption?.priceSources,
     examplePrice: assumption?.quotePrice,
     volume: num(volume),
     coeffId: '',
@@ -1352,10 +1362,11 @@ function estimateAoa() {
   aoa.push(['ИТОГО по смете', totals.cost]);
   const sources = [
     ['Основания объёмов и цен'],
-    ['№', 'Шифр', 'Наименование работ', 'Объём', 'Ед. изм.', 'Основание объёма', 'Основание цены', 'Документ с нормой']
+    ['№', 'Шифр', 'Наименование работ', 'Объём', 'Ед. изм.', 'Основание объёма', 'Основание цены', 'Источники']
   ];
   estimateSources(totals).forEach(function (item) {
-    sources.push([item.number, item.code, item.name, item.volume, item.unit, item.volumeBasis, item.priceBasis, item.priceLink]);
+    const sourceText = item.links.map(function (link) { return link.label + ' — ' + link.url; }).join('\n');
+    sources.push([item.number, item.code, item.name, item.volume, item.unit, item.volumeBasis, item.priceBasis, sourceText]);
   });
   return { aoa: aoa, totals: totals, sources: sources };
 }
