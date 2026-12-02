@@ -10,6 +10,7 @@ const root = path.join(__dirname, '..');
 const works = JSON.parse(fs.readFileSync(path.join(root, 'data', 'works.json'), 'utf8'));
 const rates = JSON.parse(fs.readFileSync(path.join(root, 'data', 'rates.json'), 'utf8'));
 const coeffs = JSON.parse(fs.readFileSync(path.join(root, 'data', 'coefficients.json'), 'utf8'));
+const priceBook = JSON.parse(fs.readFileSync(path.join(root, 'data', 'meta.json'), 'utf8')).resourcePriceBook;
 
 let fails = 0;
 
@@ -58,6 +59,26 @@ check('ГЭСН для шва: нормы на 100 м, цена по расхо�
   && close(seam.machinistPayroll, 28) && close(seam.total, 12120.65) && !seam.incomplete);
 check('отсутствие цен ресурсов помечает итог как предварительный',
   MGS.computeRow(seamWork, { volume: 50 }, rates, coeffs, rates.machines).incomplete);
+check('текущая цена приоритетна, при отсутствии применяется базисная цена с индексом',
+  MGS.resolveResourcePrice({ current: 200, base: 100, index: 1.7 }).price === 200
+  && MGS.resolveResourcePrice(priceBook.entries['01.7.06.02-0012']).price === 457.99
+  && MGS.resolveResourcePrice({ base: 100 }).price === null);
+const modern = works.filter(function (w) { return w.priceMode === 'resource'; });
+check('все ресурсные нормы обеспечены ценами Татарстана',
+  modern.length >= 8 && modern.every(function (w) {
+    return !MGS.computeRow(w, { volume: w.divisor }, rates, coeffs, rates.machines, priceBook).incomplete;
+  }));
+const regional = MGS.computeRow(seamWork, { volume: 24, resourcePrices: [null, 400] },
+  rates, coeffs, rates.machines, priceBook);
+check('ручная цена меняет только выбранный ресурс, пустое поле возвращает цену ФГИС ЦС',
+  regional.resourceLines[0].price === 305.68 && regional.resourceLines[1].price === 400 &&
+  regional.resourceLines[1].method === 'Ручной ввод' &&
+  close(regional.total - MGS.computeRow(seamWork, { volume: 24 }, rates, coeffs, rates.machines, priceBook).total,
+    (400 - 375.79) * 16.89 * 24 / 100));
+const regionalCompaction = MGS.computeRow(MGS.findWork(works, 'ГЭСН 01-02-001-02'),
+  { volumeMode: 'geometry', area: 200, thicknessCm: 30 }, rates, coeffs, rates.machines, priceBook);
+check('уплотнение по ФСНБ-2022 поддерживает расчёт объёма по геометрии',
+  regionalCompaction.vol === 60 && close(regionalCompaction.direct, 1068.579864));
 const quote = MGS.computeRow(MGS.findWork(works, 'КП-КНС-01'), { volume: 2, quotePrice: 12500 }, rates, coeffs, rates.machines);
 check('КП считается по введённой цене без индексов, НР и СП', quote.total === 25000 && quote.nr === 0 && quote.sp === 0);
 const geometry = MGS.computeRow(roller, { volume: 120, volumeMode: 'geometry', area: 200, thicknessCm: 25 }, rates, coeffs, rates.machines);

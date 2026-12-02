@@ -93,7 +93,15 @@ function defaultSettings() {
 /* ---------- стартовый набор работ типовой КНС ---------- */
 
 
-function buildSeedRows(pairs = [['ГЭСН 06-03-022-01', 24], ['ГЭСН 06-03-022-02', 16]]) {
+function buildSeedRows() {
+  const pairs = [
+    ['ГЭСН 01-01-018-02', 96],
+    ['ГЭСН 01-02-068-02', 12],
+    ['ГЭСН 06-01-001-01', 4.8],
+    ['ГЭСН 01-02-001-02', 60],
+    ['ГЭСН 06-03-022-01', 24],
+    ['ГЭСН 06-03-022-02', 16]
+  ];
   let id = 1;
   return pairs.map(function (pair) {
     return {
@@ -214,7 +222,15 @@ document.addEventListener('keydown', function (e) {
    ============================================================ */
 
 function currentTotals() {
-  return MGS.computeTotals(state.works, state.rows, state.rates, state.coeffs);
+  return MGS.computeTotals(state.works, state.rows, state.rates, state.coeffs, state.meta.resourcePriceBook);
+}
+
+function catalogPrice(work) {
+  if (work.priceMode === 'quote') return 'По КП';
+  if (work.priceMode !== 'resource') return money(work.basePrice, 2);
+  const result = MGS.computeRow(work, { volume: work.divisor }, state.rates, state.coeffs,
+    state.rates.machines, state.meta.resourcePriceBook);
+  return result.incomplete ? 'Нужны цены' : money(result.direct, 2);
 }
 
 function renderAll() {
@@ -231,7 +247,9 @@ function renderMeta() {
   const node = el('meta-updated');
   if (!node) return;
   const date = state.meta && state.meta.updatedAt ? state.meta.updatedAt : '—';
-  node.textContent = 'данные от ' + formatDate(date);
+  node.textContent = state.meta.resourcePriceBook
+    ? state.meta.resourcePriceBook.label + ' · данные от ' + formatDate(date)
+    : 'данные от ' + formatDate(date);
 }
 
 function formatDate(value) {
@@ -409,7 +427,7 @@ function renderEstimate(totals) {
         '<td class="col-unit">' + esc(prettyUnit(work.unit)) + '</td>' +
         '<td class="col-vol"><input class="cell-input" type="number" min="0" step="any" ' +
           'data-field="volume" value="' + esc(calc.vol) + '"' +
-          (work.code === '01-02-001-02' && row.volumeMode === 'geometry' ? ' readonly title="Измените площадь или толщину в карточке строки"' : '') + ' ' +
+          ((work.layerThicknessCm || work.code === '01-02-001-02') && row.volumeMode === 'geometry' ? ' readonly title="Измените площадь или толщину в карточке строки"' : '') + ' ' +
           'aria-label="Объём"></td>' +
         '<td class="col-norm">' + fmt(calc.norm, 2) + normMark + '</td>' +
         '<td class="col-coeff"><select class="cell-select" data-field="coeffId" aria-label="Коэффициент">' +
@@ -557,22 +575,32 @@ function openRowModal(id) {
 
   el('row-work-name').textContent = work.code + ' — ' + work.name;
   el('row-unit').textContent = inputUnit(work);
+  el('row-application').textContent = work.application || '';
   el('row-resource-note').innerHTML = work.priceMode === 'resource' ? work.resources.map(function (item, i) {
-    return '<label class="field"><span>' + esc(item[0]) + ' · ' + fmt(item[2], 3) + ' ' + esc(item[1])
-      + ' на ' + esc(work.unit) + ' · цена за ' + esc(item[1]) + ', ₽</span>'
-      + '<input data-resource-price type="number" min="0" step="any" value="' + esc(row.resourcePrices?.[i] ?? '') + '"></label>';
+    const official = MGS.resolveResourcePrice(state.meta.resourcePriceBook?.entries?.[item[3]]);
+    const basis = official.base === undefined
+      ? official.method : fmt(official.base, 2) + ' × ' + fmt(official.index, 2) + ' (ГОСР ' + official.group + ')';
+    const value = official.price === null ? basis : money(official.price, 2) + ' за ' + item[1] + ' · ' + basis;
+    return '<label class="field"><span>' + esc([item[3], item[0]].filter(Boolean).join(' · '))
+      + '</span><small>' + fmt(item[2], 3) + ' ' + esc(item[1]) + ' на ' + esc(prettyUnit(work.unit))
+      + ' · ' + esc(value) + '</small>'
+      + '<input data-resource-price type="number" min="0" step="any" value="' + esc(row.resourcePrices?.[i] ?? '')
+      + '" placeholder="' + (official.price ?? 'Введите цену') + '" aria-label="' + esc('Своя цена за ' + item[1] + ' · ' + item[0]) + '"></label>';
   }).join('') : '';
   el('row-quote-field').hidden = work.priceMode !== 'quote';
   el('row-quote').disabled = work.priceMode !== 'quote';
   el('row-quote').value = row.quotePrice ?? '';
   el('row-volume').value = row.volume == null ? 0 : row.volume;
-  el('row-geometry').hidden = work.code !== '01-02-001-02';
+  el('row-geometry').hidden = !work.layerThicknessCm && work.code !== '01-02-001-02';
   el('row-by-geometry').checked = !el('row-geometry').hidden && row.volumeMode === 'geometry';
   el('row-area').value = row.area ?? '';
-  el('row-thickness').value = row.thicknessCm ?? 30;
+  el('row-thickness').value = row.thicknessCm ?? work.layerThicknessCm ?? 30;
   el('row-passes').value = row.passes ?? '';
   el('row-norm').value = row.manualNorm == null ? '' : row.manualNorm;
   el('row-mnorm').value = row.manualMachineNorm == null ? '' : row.manualMachineNorm;
+  el('row-norm').disabled = el('row-mnorm').disabled = work.priceMode === 'resource';
+  el('row-norm').placeholder = work.norm;
+  el('row-mnorm').placeholder = work.machineNorm ?? 'по норме';
   el('row-custom-coeff').value = row.customCoeff == null ? '' : row.customCoeff;
   el('row-coeff').innerHTML = coeffOptions(row);
   updateRowPreview();
@@ -593,8 +621,8 @@ function tempRowFromModal() {
     passes: el('row-passes').value === '' ? null : Number(el('row-passes').value),
     coeffId: el('row-coeff').value === '__custom' ? '' : el('row-coeff').value,
     customCoeff: num(el('row-custom-coeff').value) > 0 ? el('row-custom-coeff').value : '',
-    manualNorm: el('row-norm').value,
-    manualMachineNorm: el('row-mnorm').value
+    manualNorm: el('row-norm').disabled ? '' : el('row-norm').value,
+    manualMachineNorm: el('row-mnorm').disabled ? '' : el('row-mnorm').value
   };
 }
 
@@ -603,14 +631,16 @@ function updateRowPreview() {
   if (!row) return;
   const work = MGS.findWork(state.works, row.workId);
   if (!work) return;
-  const calc = MGS.computeRow(work, tempRowFromModal(), state.rates, state.coeffs, state.rates.machines || []);
+  const calc = MGS.computeRow(work, tempRowFromModal(), state.rates, state.coeffs,
+    state.rates.machines || [], state.meta.resourcePriceBook);
   const geometry = el('row-by-geometry').checked;
   el('row-volume').readOnly = geometry;
   el('row-area').disabled = el('row-thickness').disabled = !geometry;
   el('row-passes').disabled = el('row-geometry').hidden;
   if (geometry) el('row-volume').value = calc.vol;
-  el('row-thickness-note').textContent = geometry && num(el('row-thickness').value) !== 30
-    ? 'Расценка рассчитана на слой 30 см. Проверьте её применимость к проектной толщине.' : '';
+  const standardThickness = work.layerThicknessCm ?? 30;
+  el('row-thickness-note').textContent = geometry && num(el('row-thickness').value) !== standardThickness
+    ? 'Норма рассчитана на слой ' + standardThickness + ' см. Подберите норму для проектной толщины.' : '';
   el('row-preview').innerHTML =
     '<div><span>Чел.-ч</span><strong>' + fmt(calc.laborHours, 2) + '</strong></div>' +
     '<div><span>Маш.-ч</span><strong>' + fmt(calc.machineHours, 2) + '</strong></div>' +
@@ -718,7 +748,7 @@ function renderAddList() {
         '<span class="row-edition">' + esc(w.category) + '</span></td>' +
       '<td class="col-unit">' + esc(prettyUnit(w.unit)) + '</td>' +
       '<td>' + fmt(w.norm, 2) + '</td>' +
-      '<td class="col-cost">' + (w.priceMode ? 'Ввод вручную' : money(w.basePrice, 2)) + '</td>' +
+      '<td class="col-cost">' + catalogPrice(w) + '</td>' +
       '<td><button class="btn btn-small add-work" data-work-id="' + esc(w.id) + '">+ В смету</button></td>' +
     '</tr>';
   }).join('');
@@ -742,7 +772,7 @@ function renderDirectory() {
         '<span class="row-edition">' + esc(w.category) + ' · ' + esc(w.edition || '') + '</span></td>' +
       '<td class="col-unit">' + esc(prettyUnit(w.unit)) + '</td>' +
       '<td>' + fmt(w.norm, 2) + '</td>' +
-      '<td class="col-cost">' + (w.priceMode ? 'Ввод вручную' : money(w.basePrice, 2)) + '</td>' +
+      '<td class="col-cost">' + catalogPrice(w) + '</td>' +
       '<td class="col-cost">' + money(w.laborPay, 2) + '</td>' +
       '<td><button class="btn btn-small dir-add" data-work-id="' + esc(w.id) + '">+ В смету</button></td>' +
     '</tr>';
@@ -1120,7 +1150,7 @@ async function fetchDataFiles() {
     const added = incoming.filter(function (work) { return !MGS.findWork(state.works, work.id); }).length;
     const changed = merged.length - added - merged.filter(function (work) {
       const current = MGS.findWork(state.works, work.id);
-      return current && Object.keys(work).every(function (key) { return work[key] === current[key]; });
+      return current && JSON.stringify(work) === JSON.stringify(current);
     }).length;
     const summary = 'Версия ' + formatDate(data[1].updatedAt) + '. Новых: ' + added + ', изменённых: ' + changed
       + ', сохранённых из прежней версии: ' + retained.length + '. Применить и скачать резервную копию?';
@@ -1240,10 +1270,11 @@ function estimateAoa() {
   const aoa = [
     ['Мини-ГрандСмета — смета типовой КНС'],
     ['Данные от', formatDate(state.meta.updatedAt)],
+    ['Цены ресурсных позиций', state.meta.resourcePriceBook?.label || 'Ручной ввод'],
     [totals.rows.some(function (item) { return item.calc.incomplete; }) ? 'Предварительный итог: есть ресурсы без цены' : ''],
     [],
     ['№', 'Шифр', 'Наименование работ', 'Ед. изм.', 'Объём', 'Норма чел.-ч/ед.', 'Коэф.',
-      'Чел.-ч', 'Маш.-ч', 'Маш.-ч к оплате', 'Стоимость ФЕР, ₽', 'ФОТ, ₽']
+      'Чел.-ч', 'Маш.-ч', 'Маш.-ч к оплате', 'Стоимость, ₽', 'Плановый ФОТ, ₽']
   ];
 
   let n = 0;
@@ -1306,7 +1337,7 @@ function exportXlsx() {
   XLSX.utils.book_append_sheet(wb, ws2, 'Зарплаты');
 
   const ref = [
-    ['Справочник работ ФЕР'],
+    ['Справочник работ'],
     ['Шифр', 'Наименование', 'Ед. изм.', 'Прямые, ₽', 'Оплата труда, ₽', 'Машины, ₽',
       'Машинист, ₽', 'Материалы, ₽', 'Норма чел.-ч', 'Сборник', 'Редакция', 'Источник']
   ];
@@ -1317,7 +1348,24 @@ function exportXlsx() {
   const ws3 = XLSX.utils.aoa_to_sheet(ref);
   ws3['!cols'] = [{ wch: 14 }, { wch: 70 }, { wch: 14 }, { wch: 12 }, { wch: 14 },
     { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 50 }, { wch: 40 }, { wch: 60 }];
-  XLSX.utils.book_append_sheet(wb, ws3, 'Справочник ФЕР');
+  XLSX.utils.book_append_sheet(wb, ws3, 'Справочник');
+
+  const resources = [
+    ['Ресурсные позиции · прямые затраты', state.meta.resourcePriceBook?.label || 'Ручной ввод'],
+    ['№ позиции', 'Норма', 'Код ресурса', 'Ресурс', 'Ед.', 'Расход на измеритель', 'Количество',
+      'Базисная цена, ₽', 'ГОСР', 'Индекс', 'Цена, ₽', 'Затраты, ₽', 'Основание цены']
+  ];
+  t.rows.forEach(function (item) {
+    item.calc.resourceLines.forEach(function (line) {
+      resources.push([item.row.id, item.work.code, line.code, line.name, line.unit, line.consumption, line.quantity,
+        line.base, line.group, line.index, line.price, line.cost, line.method]);
+    });
+  });
+  if (resources.length > 2) {
+    const sheet = XLSX.utils.aoa_to_sheet(resources);
+    sheet['!cols'] = [12, 22, 18, 38, 12, 18, 14, 18, 10, 9, 14, 14, 30].map(function (wch) { return { wch }; });
+    XLSX.utils.book_append_sheet(wb, sheet, 'Ресурсы');
+  }
 
   XLSX.writeFile(wb, 'smeta-kns.xlsx');
   showToast('Excel-файл сформирован');
@@ -1401,9 +1449,14 @@ function bindExport() {
     showToast('Смета очищена');
   });
   el('btn-example').addEventListener('click', function () {
+    const example = buildSeedRows();
+    if (!state.meta.resourcePriceBook || example.some(function (row) { return !MGS.findWork(state.works, row.workId); })) {
+      showToast('Сначала примените опубликованный справочник через «Обновить данные»');
+      return;
+    }
     if (state.rows.length && !confirm('Скачать копию текущей сметы и открыть учебный пример ФСНБ-2022?')) return;
     if (state.rows.length) saveProject();
-    state.rows = buildSeedRows().filter(function (row) { return MGS.findWork(state.works, row.workId); });
+    state.rows = example;
     rowSeq = state.rows.length + 1;
     persist();
     renderAll();

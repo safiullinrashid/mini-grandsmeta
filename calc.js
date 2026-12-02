@@ -66,13 +66,25 @@
   }
 
   function rowVolume(work, row) {
-    if (work.code === '01-02-001-02' && row.volumeMode === 'geometry') {
+    if ((work.layerThicknessCm || work.code === '01-02-001-02') && row.volumeMode === 'geometry') {
       return num(row.area) * num(row.thicknessCm) / 100;
     }
     return num(row.volume);
   }
 
-  function computeRow(work, row, rates, coeffs, machines) {
+  function resolveResourcePrice(entry, override) {
+    if (Number.isFinite(override) && override >= 0) return { price: override, method: 'Ручной ввод' };
+    if (Number.isFinite(entry?.current) && entry.current >= 0) {
+      return { price: entry.current, method: 'Текущая цена ФГИС ЦС' };
+    }
+    if (Number.isFinite(entry?.base) && entry.base >= 0 && Number.isFinite(entry.index) && entry.index > 0) {
+      return { price: Number((entry.base * entry.index).toFixed(2)), method: 'ФСНБ-2022 × индекс ГОСР',
+        base: entry.base, index: entry.index, group: entry.group };
+    }
+    return { price: null, method: 'Цена отсутствует' };
+  }
+
+  function computeRow(work, row, rates, coeffs, machines, priceBook) {
     const empty = {
       vol: 0, qty: 0, divisor: 1, norm: 0, machineNorm: 0, coeff: 1,
       laborHours: 0, machineHours: 0, billedMachineHours: 0,
@@ -120,14 +132,13 @@
 
     const quoted = work.priceMode === 'quote';
     const resource = work.priceMode === 'resource';
-    const resourcePrices = row.resourcePrices || [];
-    const hasResourcePrice = function (i) {
-      return Number.isFinite(resourcePrices[i]) && resourcePrices[i] >= 0;
-    };
-    const incomplete = resource && vol > 0 && work.resources.some(function (_, i) { return !hasResourcePrice(i); });
-    const resourceDirect = resource ? qty * coeff * work.resources.reduce(function (sum, item, i) {
-      return sum + (hasResourcePrice(i) ? item[2] * resourcePrices[i] : 0);
-    }, 0) : 0;
+    const resourceLines = resource ? work.resources.map(function ([name, unit, consumption, code], i) {
+      const result = resolveResourcePrice(priceBook?.entries?.[code], row.resourcePrices?.[i]);
+      const quantity = qty * coeff * consumption;
+      return { ...result, code, name, unit, consumption, quantity, cost: result.price === null ? null : quantity * result.price };
+    }) : [];
+    const incomplete = resourceLines.some(function (item) { return item.quantity > 0 && item.price === null; });
+    const resourceDirect = resourceLines.reduce(function (sum, item) { return sum + (item.cost ?? 0); }, 0);
     const direct = resource ? resourceDirect : quoted ? vol * num(row.quotePrice) : laborCost + machinePart + materialCost;
     const nr = quoted || resource ? 0 : direct * num(rates.nrPercent) / 100;
     const sp = quoted || resource ? 0 : direct * num(rates.spPercent) / 100;
@@ -148,14 +159,14 @@
       baseMachinist: baseMachinist, baseMaterial: baseMaterial,
       laborCost: laborCost, machineCost: machineCost, materialCost: materialCost,
       rentalCost: rentalCost, direct: direct, nr: nr, sp: sp, total: total,
-      incomplete: incomplete,
+      incomplete: incomplete, resourceLines: resourceLines,
       workerPay: workerPay, machinistPayroll: machinistPayroll, foremanPay: foremanPay,
       payroll: payroll, insurance: insurance,
       machine: machine, machineName: machine ? machine.name : '', useRental: useRental
     };
   }
 
-  function computeTotals(works, rows, rates, coeffs) {
+  function computeTotals(works, rows, rates, coeffs, priceBook) {
     const machines = (rates && rates.machines) || [];
     const list = [];
     const byCategory = {};
@@ -171,7 +182,7 @@
     (rows || []).forEach(function (row) {
       const work = findWork(works, row.workId);
       if (!work) return;
-      const calc = computeRow(work, row, rates, coeffs, machines);
+      const calc = computeRow(work, row, rates, coeffs, machines, priceBook);
       list.push({ row: row, work: work, calc: calc });
       totals.cost += calc.total;
       totals.direct += calc.direct;
@@ -251,6 +262,7 @@
     findCoeff: findCoeff,
     resolveCoeff: resolveCoeff,
     machineHoursPerUnit: machineHoursPerUnit,
+    resolveResourcePrice: resolveResourcePrice,
     computeRow: computeRow,
     computeTotals: computeTotals,
     orderedCategories: orderedCategories,
