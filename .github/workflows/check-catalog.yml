@@ -1,0 +1,12 @@
+name: Check estimate and catalog
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/build-catalog.js --check
+      - run: node tests/calc.test.js
+      - run: node --check script.js

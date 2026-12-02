@@ -26,8 +26,9 @@ function close(a, b, eps) {
   return Math.abs(a - b) <= (eps == null ? 1e-6 : eps);
 }
 
-check('39 работ в справочнике', works.length === 39, works.length);
-check('9 сборников', new Set(works.map(function (w) { return w.category; })).size === 9);
+check('справочник содержит работы с уникальными идентификаторами',
+  works.length > 0 && new Set(works.map(function (w) { return w.id; })).size === works.length, works.length);
+check('в справочнике есть земляные работы', works.some(function (w) { return w.category === MGS.CATEGORY_ORDER[0]; }));
 
 const excavator = MGS.findWork(works, '01-01-018-02');
 const excavatorSmall = MGS.computeRow(excavator, { volume: 10 }, rates, coeffs, rates.machines);
@@ -42,7 +43,17 @@ const concrete = MGS.findWork(works, '06-01-001-01');
 const c = MGS.computeRow(concrete, { volume: 8 }, rates, coeffs, rates.machines);
 check('чел.-ч = 0,08 × 135', close(c.laborHours, 10.8), c.laborHours);
 check('зарплата рабочего = чел.-ч × 450', close(c.workerPay, 4860), c.workerPay);
-check('зарплата машиниста = маш.-ч × 700', close(c.machinistPayroll, c.machineHours * 700), c.machinistPayroll);
+check('зарплата машиниста по ставке бетононасоса', close(c.machinistPayroll, c.machineHours * 800), c.machinistPayroll);
+check('общая ставка машиниста без назначенной техники',
+  close(MGS.computeRow(concrete, { volume: 8 }, rates, coeffs, []).machinistPayroll, c.machineHours * 700));
+check('при нулевом объёме аренды нет', MGS.computeRow(excavator, { volume: 0 }, rates, coeffs, rates.machines).rentalCost === 0);
+check('нулевой минимум аренды учитывается', close(MGS.computeRow(excavator, { volume: 10 },
+  { ...rates, minMachineHours: 0 }, coeffs, rates.machines).billedMachineHours, excavatorSmall.machineHours));
+const roller = MGS.findWork(works, '01-02-001-02');
+const quote = MGS.computeRow(MGS.findWork(works, 'КП-КНС-01'), { volume: 2, quotePrice: 12500 }, rates, coeffs, rates.machines);
+check('КП считается по введённой цене без индексов, НР и СП', quote.total === 25000 && quote.nr === 0 && quote.sp === 0);
+const geometry = MGS.computeRow(roller, { volume: 120, volumeMode: 'geometry', area: 200, thicknessCm: 25 }, rates, coeffs, rates.machines);
+check('объём слоя = площадь × толщина в метрах', geometry.vol === 50 && geometry.qty === 0.05);
 check('прораб = 15 % от ФОТ', close(c.foremanPay, (c.workerPay + c.machinistPayroll) * 0.15), c.foremanPay);
 check('взносы = 30,2 % от ФОТ', close(c.insurance, c.payroll * 0.302), c.insurance);
 check('прямые затраты с индексами 45/14/9', close(c.direct, 1053 * 0.08 * 45 + 1566.06 * 0.08 * 14 + 909.27 * 0.08 * 9), c.direct);

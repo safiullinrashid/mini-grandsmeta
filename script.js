@@ -81,6 +81,11 @@ function prettyUnit(unit) {
     .trim();
 }
 
+function inputUnit(work) {
+  const unit = prettyUnit(work.unit);
+  return num(work.divisor) > 1 ? unit.replace(/^\d+\s+/, '') : unit;
+}
+
 function defaultSettings() {
   return { mode: 'people', people: 8, shift: 8, deadline: 30 };
 }
@@ -288,7 +293,7 @@ function renderRoles(totals) {
 
   el('role-machinist').textContent = money(totals.machinistPayroll);
   el('role-machinist-detail').textContent =
-    fmt(totals.machineHours, 1) + ' маш.-ч × ' + fmt(r.machinistRate, 0) + ' ₽';
+    fmt(totals.machineHours, 1) + ' маш.-ч по ставкам техники';
 
   el('role-foreman').textContent = money(totals.foremanPay);
   el('role-foreman-detail').textContent =
@@ -428,7 +433,8 @@ function renderEstimate(totals) {
           machineNote + editionNote + '</td>' +
         '<td class="col-unit">' + esc(prettyUnit(work.unit)) + '</td>' +
         '<td class="col-vol"><input class="cell-input" type="number" min="0" step="any" ' +
-          'data-field="volume" value="' + esc(row.volume == null ? 0 : row.volume) + '" ' +
+          'data-field="volume" value="' + esc(calc.vol) + '"' +
+          (work.code === '01-02-001-02' && row.volumeMode === 'geometry' ? ' readonly title="Измените площадь или толщину в карточке строки"' : '') + ' ' +
           'aria-label="Объём"></td>' +
         '<td class="col-norm">' + fmt(calc.norm, 2) + normMark + '</td>' +
         '<td class="col-coeff"><select class="cell-select" data-field="coeffId" aria-label="Коэффициент">' +
@@ -490,9 +496,20 @@ function findRow(id) {
 function addWorkRow(workId, volume) {
   const work = MGS.findWork(state.works, workId);
   if (!work) return;
+  let quotePrice;
+  if (work.priceMode === 'quote') {
+    const value = window.prompt('Введите цену за единицу по КП, ₽');
+    if (value === null) return;
+    quotePrice = Number(value.trim().replace(',', '.'));
+    if (!Number.isFinite(quotePrice) || quotePrice <= 0) {
+      showToast('Укажите положительную цену за единицу');
+      return;
+    }
+  }
   const row = {
     id: rowSeq++,
     workId: work.id,
+    quotePrice: quotePrice,
     volume: num(volume),
     coeffId: '',
     customCoeff: '',
@@ -519,6 +536,7 @@ function bindEstimateEvents() {
     const field = target.getAttribute('data-field');
 
     if (field === 'volume') {
+      if (!target.reportValidity()) return;
       row.volume = num(target.value);
     } else if (field === 'coeffId') {
       const value = target.value;
@@ -563,8 +581,16 @@ function openRowModal(id) {
   rowEditId = row.id;
 
   el('row-work-name').textContent = work.code + ' — ' + work.name;
-  el('row-unit').textContent = prettyUnit(work.unit);
+  el('row-unit').textContent = inputUnit(work);
+  el('row-quote-field').hidden = work.priceMode !== 'quote';
+  el('row-quote').disabled = work.priceMode !== 'quote';
+  el('row-quote').value = row.quotePrice ?? '';
   el('row-volume').value = row.volume == null ? 0 : row.volume;
+  el('row-geometry').hidden = work.code !== '01-02-001-02';
+  el('row-by-geometry').checked = !el('row-geometry').hidden && row.volumeMode === 'geometry';
+  el('row-area').value = row.area ?? '';
+  el('row-thickness').value = row.thicknessCm ?? 30;
+  el('row-passes').value = row.passes ?? '';
   el('row-norm').value = row.manualNorm == null ? '' : row.manualNorm;
   el('row-mnorm').value = row.manualMachineNorm == null ? '' : row.manualMachineNorm;
   el('row-custom-coeff').value = row.customCoeff == null ? '' : row.customCoeff;
@@ -577,6 +603,11 @@ function openRowModal(id) {
 function tempRowFromModal() {
   return {
     volume: num(el('row-volume').value),
+    quotePrice: num(el('row-quote').value),
+    volumeMode: el('row-by-geometry').checked ? 'geometry' : 'manual',
+    area: num(el('row-area').value),
+    thicknessCm: num(el('row-thickness').value),
+    passes: el('row-passes').value === '' ? null : Number(el('row-passes').value),
     coeffId: el('row-coeff').value === '__custom' ? '' : el('row-coeff').value,
     customCoeff: num(el('row-custom-coeff').value) > 0 ? el('row-custom-coeff').value : '',
     manualNorm: el('row-norm').value,
@@ -590,6 +621,13 @@ function updateRowPreview() {
   const work = MGS.findWork(state.works, row.workId);
   if (!work) return;
   const calc = MGS.computeRow(work, tempRowFromModal(), state.rates, state.coeffs, state.rates.machines || []);
+  const geometry = el('row-by-geometry').checked;
+  el('row-volume').readOnly = geometry;
+  el('row-area').disabled = el('row-thickness').disabled = !geometry;
+  el('row-passes').disabled = el('row-geometry').hidden;
+  if (geometry) el('row-volume').value = calc.vol;
+  el('row-thickness-note').textContent = geometry && num(el('row-thickness').value) !== 30
+    ? 'Расценка рассчитана на слой 30 см. Проверьте её применимость к проектной толщине.' : '';
   el('row-preview').innerHTML =
     '<div><span>Чел.-ч</span><strong>' + fmt(calc.laborHours, 2) + '</strong></div>' +
     '<div><span>Маш.-ч</span><strong>' + fmt(calc.machineHours, 2) + '</strong></div>' +
@@ -598,7 +636,7 @@ function updateRowPreview() {
 }
 
 function bindRowModal() {
-  ['row-volume', 'row-norm', 'row-mnorm', 'row-custom-coeff', 'row-coeff'].forEach(function (id) {
+  ['row-volume', 'row-quote', 'row-norm', 'row-mnorm', 'row-custom-coeff', 'row-coeff', 'row-by-geometry', 'row-area', 'row-thickness'].forEach(function (id) {
     const node = el(id);
     if (!node) return;
     node.addEventListener('input', updateRowPreview);
@@ -609,7 +647,21 @@ function bindRowModal() {
     const row = findRow(rowEditId);
     if (!row) return;
     const data = tempRowFromModal();
+    const invalid = el('modal-row').querySelector('input:invalid');
+    if (invalid) {
+      invalid.reportValidity();
+      return;
+    }
+    if (data.volumeMode === 'geometry' && !(data.area > 0 && data.thicknessCm > 0)) {
+      showToast('Укажите положительную площадь и толщину слоя');
+      return;
+    }
+    row.volumeMode = data.volumeMode;
+    row.area = data.area;
+    row.thicknessCm = data.thicknessCm;
+    row.passes = el('row-geometry').hidden ? null : data.passes;
     row.volume = data.volume;
+    if (!el('row-quote').disabled) row.quotePrice = data.quotePrice;
     row.coeffId = data.coeffId;
     row.customCoeff = data.customCoeff;
     row.manualNorm = data.manualNorm;
@@ -810,18 +862,18 @@ function renderPrices() {
       '<td class="col-code">' + esc(w.code) + '</td>' +
       '<td class="col-name">' + esc(w.name) + '</td>' +
       '<td class="col-unit">' + esc(prettyUnit(w.unit)) + '</td>' +
-      priceInput(w, 'basePrice', 2) +
-      priceInput(w, 'laborPay', 2) +
-      priceInput(w, 'machinePay', 2) +
-      priceInput(w, 'machinistPay', 2) +
-      priceInput(w, 'materialPay', 2) +
-      priceInput(w, 'norm', 3) +
+      '<td>' + money(w.basePrice, 2) + '</td>' +
+      priceInput(w, 'laborPay') +
+      priceInput(w, 'machinePay') +
+      priceInput(w, 'machinistPay') +
+      priceInput(w, 'materialPay') +
+      priceInput(w, 'norm') +
     '</tr>';
   }).join('');
 }
 
-function priceInput(work, field, step) {
-  return '<td><input class="cell-input price-input" type="number" min="0" step="' + step + '" ' +
+function priceInput(work, field) {
+  return '<td><input class="cell-input price-input" type="number" min="0" step="any" ' +
     'data-work-id="' + esc(work.id) + '" data-work-field="' + field + '" ' +
     'value="' + esc(work[field] == null ? 0 : work[field]) + '"></td>';
 }
@@ -895,10 +947,11 @@ function bindResources() {
     const work = MGS.findWork(state.works, input.getAttribute('data-work-id'));
     if (!work) return;
     const field = input.getAttribute('data-work-field');
-    work[field] = num(input.value);
-    if (field === 'basePrice') {
-      // Прямые затраты в ФЕР = оплата труда + машины + материалы.
-      // При ручной правке цены не пересчитываем остальные графы автоматически.
+    work[field] = Math.max(0, num(input.value));
+    input.value = work[field];
+    if (['laborPay', 'machinePay', 'materialPay'].includes(field)) {
+      work.basePrice = Number((num(work.laborPay) + num(work.machinePay) + num(work.materialPay)).toFixed(2));
+      input.closest('tr').cells[3].textContent = money(work.basePrice, 2);
     }
   });
 
@@ -973,7 +1026,6 @@ function bindResources() {
     state.rates = clone(EMB.rates || {});
     state.works = clone(EMB.works || []);
     state.coeffs = clone(EMB.coefficients || []);
-    state.settings.shift = num(state.rates.shiftHours) || state.settings.shift || 8;
     fillRatesForm();
     renderPrices();
     renderMachines();
@@ -1011,7 +1063,7 @@ function renderDataModal() {
   el('data-sources-count').textContent = sources.length;
   el('data-sources').innerHTML = sources.map(function (s) {
     return '<li>' +
-      '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.collection) + ' ↗</a>' +
+      '<a href="' + esc(/^https?:\/\//i.test(s.url) ? s.url : '#') + '" target="_blank" rel="noopener">' + esc(s.collection) + ' ↗</a>' +
       '<span class="source-edition">' + esc(s.edition || '') + '</span>' +
     '</li>';
   }).join('');
@@ -1037,7 +1089,9 @@ function bindDataModal() {
     reader.onload = function () {
       try {
         const data = JSON.parse(reader.result);
-        applyImportedData(data);
+        const catalog = Array.isArray(data) ? data : { works: data?.works, ...(data?.meta ? { meta: data.meta } : {}) };
+        validateWorks(Array.isArray(catalog) ? catalog : catalog.works);
+        applyImportedData(catalog);
         el('data-message').textContent = 'Импорт выполнен.';
         renderDataModal();
         showToast('Данные импортированы');
@@ -1055,27 +1109,48 @@ async function fetchDataFiles() {
   message.textContent = 'Загружаю…';
   const bust = '?v=' + Date.now();
   try {
-    const responses = await Promise.all([
-      fetch('data/works.json' + bust, { cache: 'no-store' }),
-      fetch('data/rates.json' + bust, { cache: 'no-store' }),
-      fetch('data/coefficients.json' + bust, { cache: 'no-store' }),
-      fetch('data/meta.json' + bust, { cache: 'no-store' })
-    ]);
+    const responses = await Promise.all(['works', 'meta'].map(function (name) {
+      return fetch('data/' + name + '.json' + bust, { cache: 'no-store' });
+    }));
     if (responses.some(function (r) { return !r.ok; })) {
       throw new Error('файлы не найдены (HTTP ' + responses.map(function (r) { return r.status; }).join(', ') + ')');
     }
     const data = await Promise.all(responses.map(function (r) { return r.json(); }));
-    if (!Array.isArray(data[0]) || !data[0].length) throw new Error('works.json пуст или повреждён');
-
-    state.works = data[0];
-    state.rates = data[1];
-    state.coeffs = data[2];
-    state.meta = data[3];
-    state.rates.indices = Object.assign({ labor: 1, machines: 1, materials: 1 }, state.rates.indices || {});
-    state.settings.shift = num(state.rates.shiftHours) || state.settings.shift || 8;
+    const incoming = data[0];
+    validateWorks(incoming);
+    if (!validMeta(data[1])) throw new Error('Некорректные сведения о справочнике');
+    const baseline = lsGet('mgs_v3_catalog_baseline', EMB.works);
+    const merged = incoming.map(function (work) {
+      const current = MGS.findWork(state.works, work.id);
+      if (!current) return work;
+      const original = MGS.findWork(baseline, work.id);
+      const result = Object.assign({}, work);
+      ['laborPay', 'machinePay', 'machinistPay', 'materialPay', 'norm'].forEach(function (field) {
+        if (!original || current[field] !== original[field]) result[field] = current[field];
+      });
+      result.basePrice = Number((result.laborPay + result.machinePay + result.materialPay).toFixed(2));
+      return result;
+    });
+    const retained = state.works.filter(function (work) { return !MGS.findWork(incoming, work.id); });
+    const added = incoming.filter(function (work) { return !MGS.findWork(state.works, work.id); }).length;
+    const changed = merged.length - added - merged.filter(function (work) {
+      const current = MGS.findWork(state.works, work.id);
+      return current && Object.keys(work).every(function (key) { return work[key] === current[key]; });
+    }).length;
+    const summary = 'Версия ' + formatDate(data[1].updatedAt) + '. Новых: ' + added + ', изменённых: ' + changed
+      + ', сохранённых из прежней версии: ' + retained.length + '. Применить и скачать резервную копию?';
+    if (!confirm(summary)) {
+      message.textContent = 'Обновление отменено.';
+      return;
+    }
+    saveProject();
+    state.works = merged.concat(retained);
+    state.meta = data[1];
+    lsSet('mgs_v3_catalog_baseline', incoming);
     persist();
     renderAll();
     renderDataModal();
+    el('btn-refresh').textContent = '↻ Обновить данные';
     message.textContent = 'Данные обновлены: ' + state.works.length + ' работ.';
     showToast('Данные обновлены из data/*.json');
   } catch (err) {
@@ -1086,14 +1161,67 @@ async function fetchDataFiles() {
   }
 }
 
+function validMeta(meta) {
+  return meta && typeof meta.updatedAt === 'string' && Array.isArray(meta.sources)
+    && meta.sources.every(function (s) { return s && typeof s.url === 'string' && typeof s.collection === 'string'; });
+}
+
+function validateWorks(works) {
+  const keys = new Set();
+  if (!Array.isArray(works) || !works.length || !works.every(function (w) {
+    if (!w || !['id', 'code', 'name', 'unit'].every(function (key) { return typeof w[key] === 'string' && w[key].trim(); })) return false;
+    if ([w.id, w.code].some(function (key) { return keys.has(key); })) return false;
+    keys.add(w.id);
+    keys.add(w.code);
+    return ['basePrice', 'laborPay', 'machinePay', 'machinistPay', 'materialPay', 'norm'].every(function (key) {
+      return Number.isFinite(w[key]) && w[key] >= 0;
+    });
+  })) throw new Error('Некорректный справочник работ');
+}
+
+async function checkCatalogVersion() {
+  if (location.protocol === 'file:') return;
+  try {
+    const response = await fetch('data/meta.json', { cache: 'no-cache' });
+    if (!response.ok) return;
+    const meta = await response.json();
+    if (validMeta(meta) && meta.updatedAt > state.meta.updatedAt) {
+      el('btn-refresh').textContent = 'Новые данные доступны';
+    }
+  } catch (error) {
+    console.debug('Справочник недоступен', error);
+  }
+}
+
 function applyImportedData(data) {
   if (Array.isArray(data)) {
-    state.works = data;
-    persist();
-    renderAll();
-    return;
+    data = { works: data };
   }
   if (!data || typeof data !== 'object') throw new Error('ожидался объект или массив');
+  if (data.works !== undefined) validateWorks(data.works);
+  const works = data.works || state.works;
+  const rows = data.rows === undefined ? state.rows : data.rows;
+  const ids = new Set();
+  if (!Array.isArray(rows) || !rows.every(function (row) {
+    if (!row || !MGS.findWork(works, row.workId) || !Number.isSafeInteger(row.id) || ids.has(row.id)
+      || !Number.isFinite(row.volume) || row.volume < 0) return false;
+    ids.add(row.id);
+    return row.volumeMode !== 'geometry' || (Number.isFinite(row.area) && row.area > 0
+      && Number.isFinite(row.thicknessCm) && row.thicknessCm > 0);
+  })) throw new Error('Некорректные строки сметы или отсутствуют их расценки');
+  if (data.meta !== undefined && !validMeta(data.meta)) throw new Error('Некорректные сведения об источниках');
+  const coeffs = data.coefficients ?? data.coeffs;
+  if (coeffs !== undefined && (!Array.isArray(coeffs) || coeffs.some(function (c) {
+    return !c || typeof c.id !== 'string' || typeof c.name !== 'string' || !Number.isFinite(c.value);
+  }))) throw new Error('Некорректные коэффициенты');
+  if (data.rates !== undefined && (!data.rates || typeof data.rates !== 'object' || Array.isArray(data.rates)
+    || (data.rates.machines !== undefined && (!Array.isArray(data.rates.machines)
+      || data.rates.machines.some(function (m) { return !m || typeof m.id !== 'string' || !Number.isFinite(m.rate); }))))) {
+    throw new Error('Некорректные ставки или техника');
+  }
+  if (!['works', 'rates', 'coefficients', 'coeffs', 'meta', 'rows', 'settings'].some(function (key) {
+    return Object.prototype.hasOwnProperty.call(data, key);
+  })) throw new Error('В файле нет данных сметы');
 
   if (Array.isArray(data.works) && data.works.length) state.works = data.works;
   if (data.rates && typeof data.rates === 'object') {
@@ -1140,7 +1268,7 @@ function estimateAoa() {
       n += 1;
       const c = item.calc;
       aoa.push([
-        n, item.work.code, item.work.name, prettyUnit(item.work.unit), num(item.row.volume),
+        n, item.work.code, item.work.name, inputUnit(item.work), item.calc.vol,
         c.norm, c.coeff, c.laborHours, c.machineHours,
         c.machine ? c.billedMachineHours : '', c.total, c.payroll
       ]);
@@ -1332,6 +1460,11 @@ function init() {
   bindRowModal();
   bindDataModal();
   bindExport();
+  el('directory-help').appendChild(el('estimate-help').content.cloneNode(true));
+  if (!lsHas('mgs_v3_catalog_baseline') && state.meta.updatedAt === EMB.meta?.updatedAt) {
+    lsSet('mgs_v3_catalog_baseline', EMB.works);
+  }
+  checkCatalogVersion();
   bindSchedule();
   renderAll();
   renderDataModal();

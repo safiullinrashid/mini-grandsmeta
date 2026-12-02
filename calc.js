@@ -65,6 +65,13 @@
     return 0;
   }
 
+  function rowVolume(work, row) {
+    if (work.code === '01-02-001-02' && row.volumeMode === 'geometry') {
+      return num(row.area) * num(row.thicknessCm) / 100;
+    }
+    return num(row.volume);
+  }
+
   function computeRow(work, row, rates, coeffs, machines) {
     const empty = {
       vol: 0, qty: 0, divisor: 1, norm: 0, machineNorm: 0, coeff: 1,
@@ -77,7 +84,7 @@
     };
     if (!work) return empty;
 
-    const vol = num(row.volume);
+    const vol = rowVolume(work, row);
     const divisor = num(work.divisor) > 0 ? num(work.divisor) : getUnitDivisor(work.unit);
     const qty = vol / divisor;
     const coeff = resolveCoeff(row, coeffs);
@@ -85,14 +92,14 @@
     const laborHours = qty * norm * coeff;
     const machineNorm = machineHoursPerUnit(work, row, rates);
     const machineHours = qty * machineNorm * coeff;
-    const minHours = num(rates.minMachineHours) || 4;
+    const minHours = rates.minMachineHours == null ? 4 : Math.max(0, num(rates.minMachineHours));
 
     const machine = work.machineId
       ? (machines || []).find(function (m) { return String(m.id) === String(work.machineId); }) || null
       : null;
     // Аренда считается в машино-часах. Если техника закреплена за работой,
     // действует минимальный заказ — 4 маш.-ч (а не 4 м³).
-    const billedMachineHours = machine ? Math.max(machineHours, minHours) : 0;
+    const billedMachineHours = machine && machineHours > 0 ? Math.max(machineHours, minHours) : 0;
     const rentalCost = machine ? billedMachineHours * num(machine.rate) : 0;
 
     const baseDirect = qty * num(work.basePrice) * coeff;
@@ -111,13 +118,15 @@
     const useRental = !!(rates && rates.useRentalInTotal);
     const machinePart = useRental && machine ? rentalCost : machineCost;
 
-    const direct = laborCost + machinePart + materialCost;
-    const nr = direct * num(rates.nrPercent) / 100;
-    const sp = direct * num(rates.spPercent) / 100;
+    const quoted = work.priceMode === 'quote';
+    const direct = quoted ? vol * num(row.quotePrice) : laborCost + machinePart + materialCost;
+    const nr = quoted ? 0 : direct * num(rates.nrPercent) / 100;
+    const sp = quoted ? 0 : direct * num(rates.spPercent) / 100;
     const total = direct + nr + sp;
 
     const workerPay = laborHours * num(rates.workerRate);
-    const machinistPayroll = machineHours * num(rates.machinistRate);
+    const operatorRate = machine && manual(machine.operatorRate) ? num(machine.operatorRate) : num(rates.machinistRate);
+    const machinistPayroll = machineHours * operatorRate;
     const foremanPay = (workerPay + machinistPayroll) * num(rates.foremanPercent) / 100;
     const payroll = workerPay + machinistPayroll + foremanPay;
     const insurance = payroll * num(rates.insurancePercent) / 100;

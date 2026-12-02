@@ -6,7 +6,7 @@
   <title>Мини-ГрандСмета — смета типовой КНС</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231f6f5c'/%3E%3Ctext x='16' y='22' font-size='14' font-family='Arial' fill='%23fff' text-anchor='middle' font-weight='bold'%3EК%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+  <script defer src="sheetjs-0.20.2.min.js"></script>
 </head>
 <body>
 
@@ -23,7 +23,7 @@
     <div class="toolbar">
       <div class="toolbar-group">
         <button id="btn-add-work" class="btn btn-primary">+ Добавить работу</button>
-        <button id="btn-directory" class="btn">Справочник работ</button>
+        <button id="btn-directory" class="btn">Справочник и инструкция</button>
         <button id="btn-resources" class="btn">Цены и ресурсы</button>
         <button id="btn-refresh" class="btn">↻ Обновить данные</button>
       </div>
@@ -155,8 +155,8 @@
   </section>
 
   <!-- ===================== ПОЯСНЕНИЯ ===================== -->
-  <section class="two-col two-col-notes">
-    <details class="note-card" open>
+  <template id="estimate-help">
+    <details class="note-card">
       <summary>Что такое чел.-ч и как он считается</summary>
       <p><strong>Человеко-час (чел.-ч)</strong> — это один час работы одного человека. Если двое рабочих трудятся 3 часа, это 6 чел.-ч.</p>
       <p>В смете: <code>чел.-ч = объём ÷ делитель единицы × норма чел.-ч на единицу × коэффициент</code>.</p>
@@ -164,14 +164,14 @@
       <p class="muted">Зарплата рабочего = чел.-ч × ставка рабочего (по умолчанию 450 ₽/чел.-ч).</p>
     </details>
 
-    <details class="note-card" open>
+    <details class="note-card">
       <summary>Что такое маш.-ч и почему минимум 4 часа</summary>
       <p><strong>Машино-час (маш.-ч)</strong> — час работы одной машины. Это не объём в м³ и не количество часов смены.</p>
       <p>В ФЕР есть оплата труда машиниста на единицу работы. При базовой ставке 11 ₽/чел.-ч: <code>маш.-ч на единицу = оплата машиниста ÷ 11</code>. При необходимости значение можно ввести вручную в карточке работы.</p>
-      <p><strong>Аренда техники</strong> считается по маш.-ч. Минимальный заказ — 4 маш.-ч, поэтому <code>к оплате = max(маш.-ч, 4)</code>. Четыре м³ грунта к аренде не применяются.</p>
+      <p>Если техника используется, к оплате идут фактические машино-часы или минимальный заказ на строку, если он больше. Минимум задаётся в ресурсах.</p>
       <p class="muted">Стоимость по ФЕР можно считать по эксплуатации машин, а аренду показывать справочно — переключатель в «Цены и ресурсы».</p>
     </details>
-  </section>
+  </template>
 
   <!-- ===================== СМЕТА ===================== -->
   <section class="panel panel-table">
@@ -200,7 +200,7 @@
             <th class="col-hours">Чел.-ч</th>
             <th class="col-mhours">Маш.-ч</th>
             <th class="col-mhours">Маш.-ч<br>к оплате</th>
-            <th class="col-cost">Стоимость ФЕР, ₽</th>
+            <th class="col-cost">Стоимость, ₽</th>
             <th class="col-cost">ФОТ, ₽</th>
             <th class="col-actions">Действия</th>
           </tr>
@@ -248,7 +248,6 @@
   </section>
 
   <footer class="app-footer">
-    <p>Расценки ФЕР-2001: сборники 1, 6, 7, 8, 11, 12, 15 — ред. Приказа Минстроя № 876/пр (14.10.2021); сборники 16, 23 — официальная редакция 2001 г. Данные можно обновить из <code>data/*.json</code> или импортом JSON.</p>
     <p>Проект не заменяет официальную смету: проверяйте объёмы, индексы и НР/СП по действующим нормативам.</p>
   </footer>
 </main>
@@ -300,6 +299,17 @@
       <h2 id="dir-title">Справочник работ ФЕР</h2>
       <button class="modal-close" data-close="modal-directory" aria-label="Закрыть">×</button>
     </div>
+    <details class="note-card">
+      <summary>Как посчитать смету на КНС</summary>
+      <ol>
+        <li>Соберите объёмы по чертежам и спецификации. Проверьте котлован, основание, КНС и оборудование, трубопроводы, обратную засыпку и пусконаладку.</li>
+        <li>Проверьте типовой набор строк. Уберите лишнее и добавьте работы по шифру или наименованию.</li>
+        <li>Введите объёмы в м³, м², метрах или штуках. Для уплотнения откройте карточку строки и при необходимости задайте площадь и толщину слоя.</li>
+        <li>В «Ценах и ресурсах» проверьте ставки, индексы, НР, СП и аренду. Отдельно учтите оборудование и материалы, отсутствующие в строках.</li>
+        <li>Проверьте итог по разделам. Задайте смену и численность или срок. Сохраните JSON проекта и выгрузите таблицу.</li>
+      </ol>
+    </details>
+    <div id="directory-help"></div>
     <div class="modal-toolbar">
       <input type="search" id="dir-search" class="search-input" placeholder="Поиск по шифру или наименованию…">
       <select id="dir-category" class="select-input"></select>
@@ -464,10 +474,20 @@
       <p class="row-modal-name" id="row-work-name">—</p>
       <div class="form-grid form-grid-2">
         <label class="field"><span>Объём, <span id="row-unit">ед.</span></span><input type="number" id="row-volume" min="0" step="any"></label>
+        <label id="row-quote-field" hidden><span>Цена за единицу по КП, ₽ (с учётом расходов поставщика)</span><input id="row-quote" type="number" min="0.01" step="any" required disabled></label>
         <label class="field"><span>Коэффициент</span><select id="row-coeff" class="select-input"></select></label>
         <label class="field"><span>Норма чел.-ч на единицу <em class="muted">(пусто = из ФЕР)</em></span><input type="number" id="row-norm" min="0" step="any" placeholder="из ФЕР"></label>
         <label class="field"><span>Маш.-ч на единицу <em class="muted">(пусто = расчёт по ФЕР)</em></span><input type="number" id="row-mnorm" min="0" step="any" placeholder="расчёт"></label>
         <label class="field"><span>Свой коэффициент <em class="muted">(перекрывает выбор)</em></span><input type="number" id="row-custom-coeff" min="0" step="0.01" placeholder="нет"></label>
+      </div>
+      <div id="row-geometry" hidden>
+        <label><input id="row-by-geometry" type="checkbox"> Рассчитать объём по площади и толщине</label>
+        <div class="form-grid form-grid-2">
+          <label class="field"><span>Площадь, м²</span><input id="row-area" type="number" min="0" step="any"></label>
+          <label class="field"><span>Толщина слоя, см</span><input id="row-thickness" type="number" min="0" step="any"></label>
+          <label class="field"><span>Проходов катка (справочно)</span><input id="row-passes" type="number" min="1" step="1"></label>
+        </div>
+        <p id="row-thickness-note" aria-live="polite"></p>
       </div>
       <div class="row-modal-preview" id="row-preview"></div>
     </div>
@@ -488,7 +508,7 @@
   <div class="modal-backdrop" data-close="modal-data"></div>
   <div class="modal-window modal-window-wide" role="dialog" aria-modal="true" aria-labelledby="data-title">
     <div class="modal-head">
-      <h2 id="data-title">Обновить данные с официальных источников</h2>
+      <h2 id="data-title">Версия справочника и источники</h2>
       <button class="modal-close" data-close="modal-data" aria-label="Закрыть">×</button>
     </div>
     <div class="modal-body">
@@ -508,21 +528,18 @@
       </div>
 
       <p class="hint-box">
-        Кнопка ниже перечитывает <code>data/works.json</code>, <code>data/rates.json</code>,
-        <code>data/coefficients.json</code> и <code>data/meta.json</code> из папки проекта.
-        Строки сметы, объёмы и ваши правки ставок сохраняются.
+        При открытии сайт проверяет версию опубликованного справочника. Применение требует подтверждения и скачивает резервную копию проекта. Ставки, коэффициенты и объёмы сохраняются в этом браузере.
       </p>
 
       <div class="data-actions">
-        <button class="btn btn-primary" id="btn-fetch-data">↻ Обновить из data/*.json</button>
+        <button class="btn btn-primary" id="btn-fetch-data">Проверить и применить справочник</button>
         <button class="btn" id="btn-import-data">Импортировать JSON</button>
         <input type="file" id="import-file" accept=".json,application/json" hidden>
       </div>
 
       <p class="hint-box hint-warn">
-        Прямая загрузка с rags.ru из браузера блокируется политикой CORS. Поэтому официальные тексты
-        открываются по ссылкам, а обновление в приложении идёт из локальных JSON-файлов проекта.
-        Для актуализации скачайте свежие сборники с rags.ru или ФГИС ЦС и замените <code>data/*.json</code>.
+        В расчёте используются расценки ФЕР-2001. Для перехода на ФСНБ-2022 потребуется ресурсный расчёт.
+        <a href="https://gge.ru/press-center/news/bolee-1470-novykh-i-aktualizirovannykh-smetnykh-norm-v-20-m-pakete-dopolneniy-i-izmeneniy-k-fsnb-202/" target="_blank" rel="noopener">Изменение № 20 к ФСНБ-2022</a>.
       </p>
 
       <h3 class="data-subtitle">Официальные источники</h3>
