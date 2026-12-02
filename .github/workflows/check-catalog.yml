@@ -7,6 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npx playwright-core install --with-deps --only-shell chromium
       - run: node scripts/build-catalog.js --check
-      - run: node tests/calc.test.js
+      - run: npm test
       - run: node --check script.js

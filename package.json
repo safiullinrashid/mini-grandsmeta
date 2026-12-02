@@ -1,0 +1,10 @@
+{
+  "name": "mini-grandsmeta",
+  "private": true,
+  "scripts": {
+    "test": "node tests/calc.test.js && node --test tests/estimate.test.js tests/browser.test.js"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

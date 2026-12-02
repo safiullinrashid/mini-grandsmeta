@@ -647,6 +647,7 @@ function openRowModal(id) {
       + '" placeholder="' + (official.price ?? 'Введите цену') + '" aria-label="' + esc('Своя цена за ' + item[1] + ' · ' + item[0]) + '"></label>';
   }).join('') : '';
   el('row-quote-field').hidden = work.priceMode !== 'quote';
+  el('row-quote-note').hidden = work.priceMode !== 'quote';
   el('row-quote').disabled = work.priceMode !== 'quote';
   el('row-quote').value = row.quotePrice ?? '';
   el('row-volume').value = row.volume == null ? 0 : row.volume;
@@ -857,9 +858,10 @@ function bindAddModal() {
   el('add-body').addEventListener('click', function (e) {
     const btn = e.target.closest('.add-work');
     if (!btn) return;
-    const volume = num(el('add-volume').value);
-    addWorkRow(btn.getAttribute('data-work-id'), volume);
-    closeModal('modal-add');
+    const volume = el('add-volume');
+    if (volume.reportValidity() && addWorkRow(btn.getAttribute('data-work-id'), volume.value)) {
+      closeModal('modal-add');
+    }
   });
 }
 
@@ -879,8 +881,10 @@ function bindDirectory() {
   el('dir-body').addEventListener('click', function (e) {
     const btn = e.target.closest('.dir-add');
     if (!btn) return;
-    addWorkRow(btn.getAttribute('data-work-id'), num(el('dir-volume').value));
-    closeModal('modal-directory');
+    const volume = el('dir-volume');
+    if (volume.reportValidity() && addWorkRow(btn.getAttribute('data-work-id'), volume.value)) {
+      closeModal('modal-directory');
+    }
   });
 }
 
@@ -1108,6 +1112,14 @@ function bindResources() {
   });
 
   el('btn-save-resources').addEventListener('click', function () {
+    const invalid = Array.from(el('modal-resources').querySelectorAll('input[type="number"]')).find(function (input) {
+      return input.validity.badInput || input.validity.rangeUnderflow;
+    });
+    if (invalid) {
+      switchTab(invalid.closest('.tab-panel').dataset.panel);
+      invalid.reportValidity();
+      return;
+    }
     readRatesForm();
     resourceSnapshot = null;
     persist();
@@ -1283,12 +1295,14 @@ function applyImportedData(data) {
   const rows = data.rows === undefined ? state.rows : data.rows;
   const ids = new Set();
   if (!Array.isArray(rows) || !rows.every(function (row) {
-    if (!row || !MGS.findWork(works, row.workId) || !Number.isSafeInteger(row.id) || ids.has(row.id)
+    if (!row || !Number.isSafeInteger(row.id) || ids.has(row.id)
       || !Number.isFinite(row.volume) || row.volume < 0) return false;
+    const work = MGS.findWork(works, row.workId);
+    if (!work || (work.priceMode === 'quote' && (!Number.isFinite(row.quotePrice) || row.quotePrice <= 0))) return false;
     ids.add(row.id);
     return row.volumeMode !== 'geometry' || (Number.isFinite(row.area) && row.area > 0
       && Number.isFinite(row.thicknessCm) && row.thicknessCm > 0);
-  })) throw new Error('Некорректные строки сметы или отсутствуют их расценки');
+  })) throw new Error('Проверьте объёмы, положительные цены и коды работ в строках сметы');
   if (data.meta !== undefined && !validMeta(data.meta)) throw new Error('Некорректные сведения об источниках');
   const coeffs = data.coefficients ?? data.coeffs;
   if (coeffs !== undefined && (!Array.isArray(coeffs) || coeffs.some(function (c) {
