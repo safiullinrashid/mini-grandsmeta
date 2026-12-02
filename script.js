@@ -40,6 +40,10 @@ function money(n, digits) {
   return fmt(n, digits == null ? 0 : digits) + ' ₽';
 }
 
+function hasCharge(amount) {
+  return Math.abs(amount) >= 0.005;
+}
+
 function esc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;')
@@ -262,7 +266,11 @@ function renderSummary(totals) {
       ? 'Предварительный итог. Заполните недостающие цены ресурсов.'
       : totals.rows.some(function (item) { return item.row.volumeBasis; })
         ? 'Учебный расчёт. Основания объёмов и цен — под сметой.'
-        : 'Прямые ' + money(totals.direct) + ' · НР ' + money(totals.nr) + ' · СП ' + money(totals.sp);
+        : [
+          'Прямые ' + money(totals.direct),
+          hasCharge(totals.nr) ? 'НР ' + money(totals.nr, 2) : '',
+          hasCharge(totals.sp) ? 'СП ' + money(totals.sp, 2) : ''
+        ].filter(Boolean).join(' · ');
 
   el('sum-payroll').textContent = money(totals.payroll);
   el('sum-labor').textContent = fmt(totals.laborHours, 1) + ' чел.-ч';
@@ -449,7 +457,9 @@ function renderEstimate(totals) {
   body.innerHTML = html;
 
   el('tot-direct').textContent = money(totals.direct, 2);
+  el('tot-nr-row').hidden = !hasCharge(totals.nr);
   el('tot-nr').textContent = money(totals.nr, 2);
+  el('tot-sp-row').hidden = !hasCharge(totals.sp);
   el('tot-sp').textContent = money(totals.sp, 2);
   el('tot-rental').textContent = money(totals.rental, 2);
   el('tot-cost').textContent = money(totals.cost, 2);
@@ -1370,8 +1380,8 @@ function estimateAoa() {
 
   aoa.push([]);
   aoa.push(['Прямые затраты', totals.direct]);
-  aoa.push(['Накладные расходы (НР)', totals.nr]);
-  aoa.push(['Сметная прибыль (СП)', totals.sp]);
+  if (hasCharge(totals.nr)) aoa.push(['Накладные расходы (НР)', totals.nr]);
+  if (hasCharge(totals.sp)) aoa.push(['Сметная прибыль (СП)', totals.sp]);
   aoa.push(['Аренда техники (справочно)', totals.rental]);
   aoa.push(['ИТОГО по смете', totals.cost]);
   const sources = [
@@ -1408,7 +1418,8 @@ function exportXlsx() {
     ['Прораб', '', num(state.rates.foremanPercent) + ' %', t.foremanPay],
     ['Страховые взносы', '', num(state.rates.insurancePercent) + ' %', t.insurance],
     ['Итого ФОТ', '', '', t.payroll],
-    ['Итого ФОТ с взносами', '', '', t.payroll + t.insurance]
+    ['Итого ФОТ с взносами', '', '', t.payroll + t.insurance],
+    ['Плановый ФОТ и взносы показаны справочно.']
   ];
   const ws2 = XLSX.utils.aoa_to_sheet(salary);
   ws2['!cols'] = [{ wch: 28 }, { wch: 12 }, { wch: 14 }, { wch: 18 }];

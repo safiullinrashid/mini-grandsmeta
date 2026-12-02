@@ -47,12 +47,12 @@
     <article class="stat-card stat-card-main">
       <div class="stat-label">Итого по смете</div>
       <div class="stat-value" id="sum-cost">0 ₽</div>
-      <div class="stat-hint" id="sum-cost-hint">Прямые затраты + НР + СП</div>
+      <div class="stat-hint" id="sum-cost-hint"></div>
     </article>
     <article class="stat-card">
-      <div class="stat-label">Фонд оплаты труда (ФОТ)</div>
+      <div class="stat-label">Плановый фонд оплаты труда</div>
       <div class="stat-value" id="sum-payroll">0 ₽</div>
-      <div class="stat-hint">Рабочие + машинисты + прораб</div>
+      <div class="stat-hint">Оценка зарплат по вашим ставкам</div>
     </article>
     <article class="stat-card">
       <div class="stat-label">Трудозатраты</div>
@@ -99,6 +99,7 @@
         <span>Итого ФОТ с взносами</span>
         <strong id="role-total">0 ₽</strong>
       </div>
+      <p class="role-detail">В смете оплата труда учтена по нормам и ценам на работы. Плановый ФОТ и взносы показаны справочно.</p>
     </article>
 
     <article class="panel">
@@ -216,8 +217,8 @@
 
     <div class="table-totals" id="estimate-totals" hidden>
       <div><span>Прямые затраты</span><strong id="tot-direct">0 ₽</strong></div>
-      <div><span>Накладные расходы (НР)</span><strong id="tot-nr">0 ₽</strong></div>
-      <div><span>Сметная прибыль (СП)</span><strong id="tot-sp">0 ₽</strong></div>
+      <div id="tot-nr-row" hidden><span>Накладные расходы (НР)</span><strong id="tot-nr">0 ₽</strong></div>
+      <div id="tot-sp-row" hidden><span>Сметная прибыль (СП)</span><strong id="tot-sp">0 ₽</strong></div>
       <div><span>Аренда техники (справочно)</span><strong id="tot-rental">0 ₽</strong></div>
       <div class="table-totals-main"><span>Итого по смете</span><strong id="tot-cost">0 ₽</strong></div>
     </div>

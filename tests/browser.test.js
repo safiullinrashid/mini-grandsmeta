@@ -77,6 +77,8 @@ test('первое открытие, разделы, источники и ин�
   assert.equal(await page.locator(estimateRows).count(), 42);
   assert.equal(await page.locator('#estimate-body .cat-row').count(), 8);
   assert.equal(await total(page), defaultTotal);
+  assert.equal(await page.locator('#tot-nr-row').isVisible(), false);
+  assert.equal(await page.locator('#tot-sp-row').isVisible(), false);
   assert.equal(await page.locator('#estimate-source-body tr:has(a)').count(), 41);
   assert.match(await page.locator('#meta-updated').textContent(), /Татарстан.*2026/);
   await page.locator('#btn-directory').click();
@@ -160,6 +162,7 @@ test('уплотнение по геометрии, переопределени
 
 test('ставки, техника и коэффициенты сохраняются, отменённые изменения пропадают', async t => {
   const page = await openEstimate(t);
+  const initialPayroll = await page.locator('#sum-payroll').textContent();
   await page.locator('#btn-resources').click();
   await page.locator('#rate-worker').fill('-10');
   await page.locator('#btn-save-resources').click();
@@ -177,6 +180,7 @@ test('ставки, техника и коэффициенты сохраняю�
   await page.locator('#btn-save-resources').click();
   await page.reload();
   assert.equal(await total(page), defaultTotal);
+  assert.notEqual(await page.locator('#sum-payroll').textContent(), initialPayroll);
   await page.locator('#btn-resources').click();
   assert.equal(await page.locator('#rate-worker').inputValue(), '500');
   await page.locator('[data-tab="machines"]').click();
@@ -199,6 +203,7 @@ test('Excel, CSV, печать, сохранение и загрузка про�
   const sheetsRows = sheet => XLSX.utils.sheet_to_json(workbook.Sheets[sheet], { header: 1 });
   const estimate = sheetsRows('Смета');
   assert.equal(estimate.find(row => row[0] === 'ИТОГО по смете')[1].toFixed(2), '2813890.68');
+  assert.ok(!estimate.some(row => ['Накладные расходы (НР)', 'Сметная прибыль (СП)'].includes(row[0])));
   const sources = sheetsRows('Основания расчёта');
   assert.equal(sources.length, 44);
   assert.match(sources.find(row => row[1] === 'КП-КНС-03')[7], /akc-pro\.ru[^\n]*\n[^\n]*ekfgroup\.com/);
@@ -206,6 +211,7 @@ test('Excel, CSV, печать, сохранение и загрузка про�
   const csv = await download(page, '#btn-export-csv');
   assert.equal(csv.name, 'smeta-kns.csv');
   assert.match(csv.contents.toString(), /ИТОГО по смете;2813890\.68/);
+  assert.doesNotMatch(csv.contents.toString(), /^(Накладные расходы \(НР\)|Сметная прибыль \(СП\));/m);
   assert.match(csv.contents.toString(), /https:\/\/kazan\.rodlex\.ru/);
 
   await page.evaluate(() => { window.print = () => { document.body.dataset.printed = 'yes'; }; });
@@ -229,6 +235,29 @@ test('Excel, CSV, печать, сохранение и загрузка про�
   await upload(page, '#load-json-file', saved);
   assert.match(await error, /положительные цены/);
   assert.equal(await total(page), defaultTotal);
+});
+
+test('начисленные НР и СП отображаются, нулевое начисление скрывается отдельно', async t => {
+  const page = await openEstimate(t);
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#btn-clear').click();
+  await page.locator('#btn-empty-add').click();
+  await page.locator('#add-search').fill('01-01-018-02');
+  await page.locator('#add-volume').fill('100');
+  await page.locator('#add-body [data-work-id="01-01-018-02"]').click();
+  assert.ok(await page.locator('#tot-nr-row').isVisible());
+  assert.ok(await page.locator('#tot-sp-row').isVisible());
+
+  await page.locator('#btn-resources').click();
+  await page.locator('#rate-nr').fill('0');
+  await page.locator('#btn-save-resources').click();
+  assert.equal(await page.locator('#tot-nr-row').isVisible(), false);
+  assert.ok(await page.locator('#tot-sp-row').isVisible());
+  assert.match(await page.locator('#sum-cost-hint').textContent(), /· СП /);
+  assert.doesNotMatch(await page.locator('#sum-cost-hint').textContent(), /· НР /);
+  const { contents } = await download(page, '#btn-export-csv');
+  assert.match(contents.toString(), /^Сметная прибыль \(СП\);[1-9]/m);
+  assert.doesNotMatch(contents.toString(), /^Накладные расходы \(НР\);/m);
 });
 
 test('уведомление о новой версии и применение каталога с сохранением сметы', async t => {

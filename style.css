@@ -629,7 +629,8 @@ code {
 
 .table-totals {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.25fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 1px;
   margin-top: 14px;
   background: var(--border);
@@ -650,6 +651,8 @@ code {
 .table-totals strong { font-size: 15px; font-variant-numeric: tabular-nums; }
 .table-totals-main { background: var(--accent-soft) !important; }
 .table-totals-main strong { font-size: 18px; color: var(--accent-dark); }
+.table-totals[hidden],
+.table-totals > [hidden] { display: none; }
 
 .empty-state {
   text-align: center;
@@ -1081,7 +1084,7 @@ code {
   .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .two-col { grid-template-columns: 1fr; }
   .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .table-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .table-totals { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 640px) {
