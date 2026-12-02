@@ -126,7 +126,8 @@
 
     const workerPay = laborHours * num(rates.workerRate);
     const operatorRate = machine && manual(machine.operatorRate) ? num(machine.operatorRate) : num(rates.machinistRate);
-    const machinistPayroll = machineHours * operatorRate;
+    const operatorHours = manual(work.operatorNorm) ? qty * num(work.operatorNorm) * coeff : machineHours;
+    const machinistPayroll = operatorHours * operatorRate;
     const foremanPay = (workerPay + machinistPayroll) * num(rates.foremanPercent) / 100;
     const payroll = workerPay + machinistPayroll + foremanPay;
     const insurance = payroll * num(rates.insurancePercent) / 100;

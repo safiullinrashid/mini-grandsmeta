@@ -498,7 +498,7 @@ function addWorkRow(workId, volume) {
   if (!work) return;
   let quotePrice;
   if (work.priceMode === 'quote') {
-    const value = window.prompt('Введите цену за единицу по КП, ₽');
+    const value = window.prompt('Введите полную цену за ' + inputUnit(work) + ', ₽');
     if (value === null) return;
     quotePrice = Number(value.trim().replace(',', '.'));
     if (!Number.isFinite(quotePrice) || quotePrice <= 0) {
@@ -582,6 +582,7 @@ function openRowModal(id) {
 
   el('row-work-name').textContent = work.code + ' — ' + work.name;
   el('row-unit').textContent = inputUnit(work);
+  el('row-resource-note').textContent = work.resources || '';
   el('row-quote-field').hidden = work.priceMode !== 'quote';
   el('row-quote').disabled = work.priceMode !== 'quote';
   el('row-quote').value = row.quotePrice ?? '';
@@ -733,7 +734,7 @@ function renderAddList() {
         '<span class="row-edition">' + esc(w.category) + '</span></td>' +
       '<td class="col-unit">' + esc(prettyUnit(w.unit)) + '</td>' +
       '<td>' + fmt(w.norm, 2) + '</td>' +
-      '<td class="col-cost">' + money(w.basePrice, 2) + '</td>' +
+      '<td class="col-cost">' + (w.priceMode === 'quote' ? 'Ввод вручную' : money(w.basePrice, 2)) + '</td>' +
       '<td><button class="btn btn-small add-work" data-work-id="' + esc(w.id) + '">+ В смету</button></td>' +
     '</tr>';
   }).join('');
@@ -757,7 +758,7 @@ function renderDirectory() {
         '<span class="row-edition">' + esc(w.category) + ' · ' + esc(w.edition || '') + '</span></td>' +
       '<td class="col-unit">' + esc(prettyUnit(w.unit)) + '</td>' +
       '<td>' + fmt(w.norm, 2) + '</td>' +
-      '<td class="col-cost">' + money(w.basePrice, 2) + '</td>' +
+      '<td class="col-cost">' + (w.priceMode === 'quote' ? 'Ввод вручную' : money(w.basePrice, 2)) + '</td>' +
       '<td class="col-cost">' + money(w.laborPay, 2) + '</td>' +
       '<td><button class="btn btn-small dir-add" data-work-id="' + esc(w.id) + '">+ В смету</button></td>' +
     '</tr>';
@@ -1185,7 +1186,8 @@ async function checkCatalogVersion() {
     const response = await fetch('data/meta.json', { cache: 'no-cache' });
     if (!response.ok) return;
     const meta = await response.json();
-    if (validMeta(meta) && meta.updatedAt > state.meta.updatedAt) {
+    if (validMeta(meta) && (meta.updatedAt > state.meta.updatedAt ||
+      (meta.updatedAt === state.meta.updatedAt && num(meta.revision) > num(state.meta.revision)))) {
       el('btn-refresh').textContent = 'Новые данные доступны';
     }
   } catch (error) {

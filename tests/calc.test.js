@@ -50,6 +50,11 @@ check('при нулевом объёме аренды нет', MGS.computeRow(e
 check('нулевой минимум аренды учитывается', close(MGS.computeRow(excavator, { volume: 10 },
   { ...rates, minMachineHours: 0 }, coeffs, rates.machines).billedMachineHours, excavatorSmall.machineHours));
 const roller = MGS.findWork(works, '01-02-001-02');
+const seam = MGS.computeRow(MGS.findWork(works, 'ГЭСН 06-03-022-01'),
+  { volume: 50, quotePrice: 300 }, rates, coeffs, rates.machines);
+check('ГЭСН для шва: нормы на 100 м, ручная цена за 1 м',
+  close(seam.laborHours, 8.595) && close(seam.machineHours, 0.69)
+  && close(seam.machinistPayroll, 28) && seam.total === 15000);
 const quote = MGS.computeRow(MGS.findWork(works, 'КП-КНС-01'), { volume: 2, quotePrice: 12500 }, rates, coeffs, rates.machines);
 check('КП считается по введённой цене без индексов, НР и СП', quote.total === 25000 && quote.nr === 0 && quote.sp === 0);
 const geometry = MGS.computeRow(roller, { volume: 120, volumeMode: 'geometry', area: 200, thicknessCm: 25 }, rates, coeffs, rates.machines);

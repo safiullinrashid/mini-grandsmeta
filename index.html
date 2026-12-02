@@ -474,7 +474,7 @@
       <p class="row-modal-name" id="row-work-name">—</p>
       <div class="form-grid form-grid-2">
         <label class="field"><span>Объём, <span id="row-unit">ед.</span></span><input type="number" id="row-volume" min="0" step="any"></label>
-        <label id="row-quote-field" hidden><span>Цена за единицу по КП, ₽ (с учётом расходов поставщика)</span><input id="row-quote" type="number" min="0.01" step="any" required disabled></label>
+        <label id="row-quote-field" hidden><span>Полная цена за натуральную единицу, ₽</span><input id="row-quote" type="number" min="0.01" step="any" required disabled></label>
         <label class="field"><span>Коэффициент</span><select id="row-coeff" class="select-input"></select></label>
         <label class="field"><span>Норма чел.-ч на единицу <em class="muted">(пусто = из ФЕР)</em></span><input type="number" id="row-norm" min="0" step="any" placeholder="из ФЕР"></label>
         <label class="field"><span>Маш.-ч на единицу <em class="muted">(пусто = расчёт по ФЕР)</em></span><input type="number" id="row-mnorm" min="0" step="any" placeholder="расчёт"></label>
@@ -489,6 +489,7 @@
         </div>
         <p id="row-thickness-note" aria-live="polite"></p>
       </div>
+      <p class="muted" id="row-resource-note"></p>
       <div class="row-modal-preview" id="row-preview"></div>
     </div>
     <div class="modal-foot">
@@ -538,7 +539,7 @@
       </div>
 
       <p class="hint-box hint-warn">
-        В расчёте используются расценки ФЕР-2001. Для перехода на ФСНБ-2022 потребуется ресурсный расчёт.
+        В справочнике есть расценки ФЕР-2001 и две нормы ФСНБ-2022 для рабочих швов бетонирования. Для этих норм в карточке указан расход ресурсов, а полную цену за метр нужно ввести вручную.
         <a href="https://gge.ru/press-center/news/bolee-1470-novykh-i-aktualizirovannykh-smetnykh-norm-v-20-m-pakete-dopolneniy-i-izmeneniy-k-fsnb-202/" target="_blank" rel="noopener">Изменение № 20 к ФСНБ-2022</a>.
       </p>
 
