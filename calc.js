@@ -119,9 +119,18 @@
     const machinePart = useRental && machine ? rentalCost : machineCost;
 
     const quoted = work.priceMode === 'quote';
-    const direct = quoted ? vol * num(row.quotePrice) : laborCost + machinePart + materialCost;
-    const nr = quoted ? 0 : direct * num(rates.nrPercent) / 100;
-    const sp = quoted ? 0 : direct * num(rates.spPercent) / 100;
+    const resource = work.priceMode === 'resource';
+    const resourcePrices = row.resourcePrices || [];
+    const hasResourcePrice = function (i) {
+      return Number.isFinite(resourcePrices[i]) && resourcePrices[i] >= 0;
+    };
+    const incomplete = resource && vol > 0 && work.resources.some(function (_, i) { return !hasResourcePrice(i); });
+    const resourceDirect = resource ? qty * coeff * work.resources.reduce(function (sum, item, i) {
+      return sum + (hasResourcePrice(i) ? item[2] * resourcePrices[i] : 0);
+    }, 0) : 0;
+    const direct = resource ? resourceDirect : quoted ? vol * num(row.quotePrice) : laborCost + machinePart + materialCost;
+    const nr = quoted || resource ? 0 : direct * num(rates.nrPercent) / 100;
+    const sp = quoted || resource ? 0 : direct * num(rates.spPercent) / 100;
     const total = direct + nr + sp;
 
     const workerPay = laborHours * num(rates.workerRate);
@@ -139,6 +148,7 @@
       baseMachinist: baseMachinist, baseMaterial: baseMaterial,
       laborCost: laborCost, machineCost: machineCost, materialCost: materialCost,
       rentalCost: rentalCost, direct: direct, nr: nr, sp: sp, total: total,
+      incomplete: incomplete,
       workerPay: workerPay, machinistPayroll: machinistPayroll, foremanPay: foremanPay,
       payroll: payroll, insurance: insurance,
       machine: machine, machineName: machine ? machine.name : '', useRental: useRental

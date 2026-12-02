@@ -92,37 +92,10 @@ function defaultSettings() {
 
 /* ---------- стартовый набор работ типовой КНС ---------- */
 
-const SEED = [
-  ['01-01-036-01', 200],
-  ['01-01-018-02', 250],
-  ['01-01-030-01', 60],
-  ['01-01-033-01', 120],
-  ['01-02-001-02', 120],
-  ['06-01-001-01', 8],
-  ['06-01-001-02', 24],
-  ['06-19-002-01', 60],
-  ['06-19-004-01', 30],
-  ['07-05-001-03', 20],
-  ['08-01-003-02', 120],
-  ['08-02-002-03', 60],
-  ['11-01-011-01', 36],
-  ['11-01-027-03', 20],
-  ['12-01-002-01', 40],
-  ['15-02-016-01', 180],
-  ['15-04-007-01', 180],
-  ['16-02-002-06', 80],
-  ['16-04-002-05', 60],
-  ['16-05-001-05', 4],
-  ['16-07-005-02', 140],
-  ['23-01-001-01', 6],
-  ['23-01-007-02', 100],
-  ['23-03-001-03', 6],
-  ['23-04-011-01', 2]
-];
 
-function buildSeedRows() {
+function buildSeedRows(pairs = [['ГЭСН 06-03-022-01', 24], ['ГЭСН 06-03-022-02', 16]]) {
   let id = 1;
-  return SEED.map(function (pair) {
+  return pairs.map(function (pair) {
     return {
       id: id++,
       workId: pair[0],
@@ -274,7 +247,9 @@ function renderSummary(totals) {
 
   el('sum-cost').textContent = money(totals.cost);
   el('sum-cost-hint').textContent =
-    'Прямые ' + money(totals.direct) + ' · НР ' + money(totals.nr) + ' · СП ' + money(totals.sp);
+    totals.rows.some(function (item) { return item.calc.incomplete; })
+      ? 'Предварительный итог. Заполните недостающие цены ресурсов.'
+      : 'Прямые ' + money(totals.direct) + ' · НР ' + money(totals.nr) + ' · СП ' + money(totals.sp);
 
   el('sum-payroll').textContent = money(totals.payroll);
   el('sum-labor').textContent = fmt(totals.laborHours, 1) + ' чел.-ч';
@@ -442,7 +417,7 @@ function renderEstimate(totals) {
         '<td class="col-hours">' + fmt(calc.laborHours, 1) + '</td>' +
         '<td class="col-mhours">' + fmt(calc.machineHours, 2) + '</td>' +
         '<td class="col-mhours">' + (calc.machine ? fmt(calc.billedMachineHours, 1) : '—') + '</td>' +
-        '<td class="col-cost">' + money(calc.total, 2) + '</td>' +
+        '<td class="col-cost">' + (calc.incomplete ? 'Нужны цены' : money(calc.total, 2)) + '</td>' +
         '<td class="col-cost">' + money(calc.payroll, 2) + '</td>' +
         '<td class="col-actions">' +
           '<button class="icon-btn row-edit" title="Изменить строку" aria-label="Изменить строку">✎</button>' +
@@ -582,7 +557,11 @@ function openRowModal(id) {
 
   el('row-work-name').textContent = work.code + ' — ' + work.name;
   el('row-unit').textContent = inputUnit(work);
-  el('row-resource-note').textContent = work.resources || '';
+  el('row-resource-note').innerHTML = work.priceMode === 'resource' ? work.resources.map(function (item, i) {
+    return '<label class="field"><span>' + esc(item[0]) + ' · ' + fmt(item[2], 3) + ' ' + esc(item[1])
+      + ' на ' + esc(work.unit) + ' · цена за ' + esc(item[1]) + ', ₽</span>'
+      + '<input data-resource-price type="number" min="0" step="any" value="' + esc(row.resourcePrices?.[i] ?? '') + '"></label>';
+  }).join('') : '';
   el('row-quote-field').hidden = work.priceMode !== 'quote';
   el('row-quote').disabled = work.priceMode !== 'quote';
   el('row-quote').value = row.quotePrice ?? '';
@@ -605,6 +584,9 @@ function tempRowFromModal() {
   return {
     volume: num(el('row-volume').value),
     quotePrice: num(el('row-quote').value),
+    resourcePrices: Array.from(el('row-resource-note').querySelectorAll('[data-resource-price]'), function (input) {
+      return input.value === '' ? null : Number(input.value);
+    }),
     volumeMode: el('row-by-geometry').checked ? 'geometry' : 'manual',
     area: num(el('row-area').value),
     thicknessCm: num(el('row-thickness').value),
@@ -632,11 +614,12 @@ function updateRowPreview() {
   el('row-preview').innerHTML =
     '<div><span>Чел.-ч</span><strong>' + fmt(calc.laborHours, 2) + '</strong></div>' +
     '<div><span>Маш.-ч</span><strong>' + fmt(calc.machineHours, 2) + '</strong></div>' +
-    '<div><span>Стоимость ФЕР</span><strong>' + money(calc.total, 2) + '</strong></div>' +
+    '<div><span>Стоимость</span><strong>' + (calc.incomplete ? 'Нужны цены' : money(calc.total, 2)) + '</strong></div>' +
     '<div><span>ФОТ</span><strong>' + money(calc.payroll, 2) + '</strong></div>';
 }
 
 function bindRowModal() {
+  el('row-resource-note').addEventListener('input', updateRowPreview);
   ['row-volume', 'row-quote', 'row-norm', 'row-mnorm', 'row-custom-coeff', 'row-coeff', 'row-by-geometry', 'row-area', 'row-thickness'].forEach(function (id) {
     const node = el(id);
     if (!node) return;
@@ -663,6 +646,7 @@ function bindRowModal() {
     row.passes = el('row-geometry').hidden ? null : data.passes;
     row.volume = data.volume;
     if (!el('row-quote').disabled) row.quotePrice = data.quotePrice;
+    row.resourcePrices = data.resourcePrices;
     row.coeffId = data.coeffId;
     row.customCoeff = data.customCoeff;
     row.manualNorm = data.manualNorm;
@@ -734,7 +718,7 @@ function renderAddList() {
         '<span class="row-edition">' + esc(w.category) + '</span></td>' +
       '<td class="col-unit">' + esc(prettyUnit(w.unit)) + '</td>' +
       '<td>' + fmt(w.norm, 2) + '</td>' +
-      '<td class="col-cost">' + (w.priceMode === 'quote' ? 'Ввод вручную' : money(w.basePrice, 2)) + '</td>' +
+      '<td class="col-cost">' + (w.priceMode ? 'Ввод вручную' : money(w.basePrice, 2)) + '</td>' +
       '<td><button class="btn btn-small add-work" data-work-id="' + esc(w.id) + '">+ В смету</button></td>' +
     '</tr>';
   }).join('');
@@ -758,7 +742,7 @@ function renderDirectory() {
         '<span class="row-edition">' + esc(w.category) + ' · ' + esc(w.edition || '') + '</span></td>' +
       '<td class="col-unit">' + esc(prettyUnit(w.unit)) + '</td>' +
       '<td>' + fmt(w.norm, 2) + '</td>' +
-      '<td class="col-cost">' + (w.priceMode === 'quote' ? 'Ввод вручную' : money(w.basePrice, 2)) + '</td>' +
+      '<td class="col-cost">' + (w.priceMode ? 'Ввод вручную' : money(w.basePrice, 2)) + '</td>' +
       '<td class="col-cost">' + money(w.laborPay, 2) + '</td>' +
       '<td><button class="btn btn-small dir-add" data-work-id="' + esc(w.id) + '">+ В смету</button></td>' +
     '</tr>';
@@ -1174,6 +1158,11 @@ function validateWorks(works) {
     if ([w.id, w.code].some(function (key) { return keys.has(key); })) return false;
     keys.add(w.id);
     keys.add(w.code);
+    if (w.priceMode === 'resource' && (!Array.isArray(w.resources) || !w.resources.length ||
+      !w.resources.every(function (item) {
+        return Array.isArray(item) && typeof item[0] === 'string' && typeof item[1] === 'string'
+          && Number.isFinite(item[2]) && item[2] > 0;
+      }))) return false;
     return ['basePrice', 'laborPay', 'machinePay', 'machinistPay', 'materialPay', 'norm'].every(function (key) {
       return Number.isFinite(w[key]) && w[key] >= 0;
     });
@@ -1251,6 +1240,7 @@ function estimateAoa() {
   const aoa = [
     ['Мини-ГрандСмета — смета типовой КНС'],
     ['Данные от', formatDate(state.meta.updatedAt)],
+    [totals.rows.some(function (item) { return item.calc.incomplete; }) ? 'Предварительный итог: есть ресурсы без цены' : ''],
     [],
     ['№', 'Шифр', 'Наименование работ', 'Ед. изм.', 'Объём', 'Норма чел.-ч/ед.', 'Коэф.',
       'Чел.-ч', 'Маш.-ч', 'Маш.-ч к оплате', 'Стоимость ФЕР, ₽', 'ФОТ, ₽']
@@ -1272,7 +1262,7 @@ function estimateAoa() {
       aoa.push([
         n, item.work.code, item.work.name, inputUnit(item.work), item.calc.vol,
         c.norm, c.coeff, c.laborHours, c.machineHours,
-        c.machine ? c.billedMachineHours : '', c.total, c.payroll
+        c.machine ? c.billedMachineHours : '', c.incomplete ? 'Нужны цены' : c.total, c.payroll
       ]);
     });
   });
@@ -1409,6 +1399,14 @@ function bindExport() {
     persist();
     renderAll();
     showToast('Смета очищена');
+  });
+  el('btn-example').addEventListener('click', function () {
+    if (state.rows.length && !confirm('Скачать копию текущей сметы и открыть учебный пример ФСНБ-2022?')) return;
+    if (state.rows.length) saveProject();
+    state.rows = buildSeedRows().filter(function (row) { return MGS.findWork(state.works, row.workId); });
+    rowSeq = state.rows.length + 1;
+    persist();
+    renderAll();
   });
 }
 

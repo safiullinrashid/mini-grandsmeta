@@ -15,7 +15,7 @@
     <div class="header-top">
       <div>
         <h1>Мини-ГрандСмета — типовая КНС</h1>
-        <p class="header-sub">Работы от котлована до отделки · официальные расценки ФЕР-2001 · <span id="meta-updated">данные загружаются…</span></p>
+        <p class="header-sub">Учебная смета КНС · <span id="meta-updated">данные загружаются…</span></p>
       </div>
       <div class="header-badge">КНС · ФЕР</div>
     </div>
@@ -23,6 +23,7 @@
     <div class="toolbar">
       <div class="toolbar-group">
         <button id="btn-add-work" class="btn btn-primary">+ Добавить работу</button>
+        <button id="btn-example" class="btn">Учебный пример ФСНБ-2022</button>
         <button id="btn-directory" class="btn">Справочник и инструкция</button>
         <button id="btn-resources" class="btn">Цены и ресурсы</button>
         <button id="btn-refresh" class="btn">↻ Обновить данные</button>
@@ -489,7 +490,7 @@
         </div>
         <p id="row-thickness-note" aria-live="polite"></p>
       </div>
-      <p class="muted" id="row-resource-note"></p>
+      <div class="form-grid form-grid-2" id="row-resource-note"></div>
       <div class="row-modal-preview" id="row-preview"></div>
     </div>
     <div class="modal-foot">
@@ -539,7 +540,7 @@
       </div>
 
       <p class="hint-box hint-warn">
-        В справочнике есть расценки ФЕР-2001 и две нормы ФСНБ-2022 для рабочих швов бетонирования. Для этих норм в карточке указан расход ресурсов, а полную цену за метр нужно ввести вручную.
+        Для норм ФСНБ-2022 в учебном примере укажите цены ресурсов региона и квартала. Программа рассчитает прямые затраты. Архивные позиции ФЕР доступны в справочнике.
         <a href="https://gge.ru/press-center/news/bolee-1470-novykh-i-aktualizirovannykh-smetnykh-norm-v-20-m-pakete-dopolneniy-i-izmeneniy-k-fsnb-202/" target="_blank" rel="noopener">Изменение № 20 к ФСНБ-2022</a>.
       </p>
 
