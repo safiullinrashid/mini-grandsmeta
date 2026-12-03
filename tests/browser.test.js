@@ -242,6 +242,36 @@ test('Excel, CSV, печать, сохранение и загрузка про�
   assert.equal(await total(page), defaultTotal);
 });
 
+test('расценка ФЕР меняет сумму и сохраняется, ГЭСН и прайсы редактируются отдельно', async t => {
+  const page = await openEstimate(t);
+  await page.locator('#btn-add-work').click();
+  await page.locator('#add-search').fill('01-01-018-02');
+  await page.locator('#add-volume').fill('1000');
+  await page.locator('#add-body [data-work-id="01-01-018-02"]').click();
+  const before = await total(page);
+
+  await page.locator('#btn-resources').click();
+  await page.locator('[data-tab="prices"]').click();
+  const search = page.locator('#prices-search');
+  for (const code of ['ГЭСН 01-01-018-02', 'КП-КНС-01']) {
+    await search.fill(code);
+    assert.ok(await page.locator('#prices-empty').isVisible());
+    assert.equal(await page.locator('#prices-body tr').count(), 0);
+  }
+  await search.fill('01-01-018-02');
+  const machine = '#prices-body [data-work-field="machinePay"]';
+  await change(page, machine, '2503.86');
+  assert.match(await page.locator('#prices-body tr td').nth(3).textContent(), /503,86/);
+  await page.locator('#btn-save-resources').click();
+  assert.equal((await total(page) - before).toFixed(2), '161.00');
+  await page.reload();
+  assert.equal((await total(page) - before).toFixed(2), '161.00');
+  await page.locator('#btn-resources').click();
+  await page.locator('[data-tab="prices"]').click();
+  await search.fill('01-01-018-02');
+  assert.equal(await page.locator(machine).inputValue(), '2503.86');
+});
+
 test('начисленные НР и СП отображаются, нулевое начисление скрывается отдельно', async t => {
   const page = await openEstimate(t);
   page.once('dialog', dialog => dialog.accept());

@@ -771,9 +771,9 @@ function bindRowModal() {
    ДОБАВЛЕНИЕ РАБОТ / СПРАВОЧНИК
    ============================================================ */
 
-function fillCategorySelect(select) {
+function fillCategorySelect(select, works = state.works) {
   if (!select) return;
-  const cats = MGS.orderedCategories(categoryCounts());
+  const cats = MGS.orderedCategories(categoryCounts(works));
   let html = '<option value="">Все сборники</option>';
   cats.forEach(function (cat) {
     html += '<option value="' + esc(cat) + '">' + esc(cat) + '</option>';
@@ -781,18 +781,18 @@ function fillCategorySelect(select) {
   select.innerHTML = html;
 }
 
-function categoryCounts() {
+function categoryCounts(works) {
   const map = {};
-  state.works.forEach(function (w) {
+  works.forEach(function (w) {
     const cat = w.category || 'Без раздела';
     map[cat] = (map[cat] || 0) + 1;
   });
   return map;
 }
 
-function filterWorks(query, category) {
+function filterWorks(query, category, works = state.works) {
   const q = String(query || '').toLowerCase().trim();
-  return state.works.filter(function (w) {
+  return works.filter(function (w) {
     if (category && (w.category || 'Без раздела') !== category) return false;
     if (!q) return true;
     return (w.code + ' ' + w.name + ' ' + w.category).toLowerCase().indexOf(q) !== -1;
@@ -939,10 +939,17 @@ function readRatesForm() {
   el('sched-shift').value = r.shiftHours;
 }
 
+function ferWorks() {
+  return state.works.filter(function (work) {
+    return work.priceMode !== 'resource' && work.priceMode !== 'quote';
+  });
+}
+
 function renderPrices() {
   const body = el('prices-body');
   if (!body) return;
-  const list = filterWorks(el('prices-search').value, el('prices-category').value);
+  const list = filterWorks(el('prices-search').value, el('prices-category').value, ferWorks());
+  el('prices-empty').hidden = list.length > 0;
   body.innerHTML = list.map(function (w) {
     return '<tr data-work-id="' + esc(w.id) + '">' +
       '<td class="col-code">' + esc(w.code) + '</td>' +
@@ -1008,7 +1015,7 @@ function bindResources() {
       coeffs: clone(state.coeffs)
     };
     fillRatesForm();
-    fillCategorySelect(el('prices-category'));
+    fillCategorySelect(el('prices-category'), ferWorks());
     el('prices-search').value = '';
     el('prices-category').value = '';
     renderPrices();
@@ -1113,6 +1120,7 @@ function bindResources() {
     state.works = clone(EMB.works || []);
     state.coeffs = clone(EMB.coefficients || []);
     fillRatesForm();
+    fillCategorySelect(el('prices-category'), ferWorks());
     renderPrices();
     renderMachines();
     renderCoeffs();
