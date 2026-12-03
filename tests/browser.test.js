@@ -76,6 +76,9 @@ test('первое открытие, разделы, источники и ин�
   const page = await openEstimate(t);
   assert.equal(await page.locator(estimateRows).count(), 42);
   assert.equal(await page.locator('#estimate-body .cat-row').count(), 8);
+  assert.equal(await page.locator('#estimate-table thead th').count(), 12);
+  assert.doesNotMatch(await page.locator('#estimate-table thead').textContent(), /к оплате/);
+  assert.doesNotMatch(await page.locator('#sum-machine-hint').textContent(), /к оплате/);
   assert.equal(await total(page), defaultTotal);
   assert.equal(await page.locator('#tot-nr-row').isVisible(), false);
   assert.equal(await page.locator('#tot-sp-row').isVisible(), false);
@@ -202,6 +205,7 @@ test('Excel, CSV, печать, сохранение и загрузка про�
   assert.deepEqual(workbook.SheetNames, ['Смета', 'Зарплаты', 'Справочник', 'Ресурсы', 'Основания расчёта']);
   const sheetsRows = sheet => XLSX.utils.sheet_to_json(workbook.Sheets[sheet], { header: 1 });
   const estimate = sheetsRows('Смета');
+  assert.deepEqual(estimate.find(row => row[0] === '№').slice(-3), ['Маш.-ч', 'Стоимость, ₽', 'Плановый ФОТ, ₽']);
   assert.equal(estimate.find(row => row[0] === 'ИТОГО по смете')[1].toFixed(2), '2813890.68');
   assert.ok(!estimate.some(row => ['Накладные расходы (НР)', 'Сметная прибыль (СП)'].includes(row[0])));
   const sources = sheetsRows('Основания расчёта');
@@ -211,6 +215,7 @@ test('Excel, CSV, печать, сохранение и загрузка про�
   const csv = await download(page, '#btn-export-csv');
   assert.equal(csv.name, 'smeta-kns.csv');
   assert.match(csv.contents.toString(), /ИТОГО по смете;2813890\.68/);
+  assert.doesNotMatch(csv.contents.toString(), /Маш\.-ч к оплате/);
   assert.doesNotMatch(csv.contents.toString(), /^(Накладные расходы \(НР\)|Сметная прибыль \(СП\));/m);
   assert.match(csv.contents.toString(), /https:\/\/kazan\.rodlex\.ru/);
 

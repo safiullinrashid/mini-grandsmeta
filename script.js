@@ -277,8 +277,7 @@ function renderSummary(totals) {
   el('sum-labor-hint').textContent = fmt(shifts, 1) + ' смен по ' + fmt(shift, 1) + ' ч';
 
   el('sum-machine').textContent = fmt(totals.machineHours, 1) + ' маш.-ч';
-  el('sum-machine-hint').textContent =
-    'к оплате ' + fmt(totals.billedMachineHours, 1) + ' маш.-ч · аренда ' + money(totals.rental);
+  el('sum-machine-hint').textContent = 'Аренда ' + money(totals.rental);
 }
 
 function renderRoles(totals) {
@@ -408,7 +407,7 @@ function renderEstimate(totals) {
     const items = groups[cat];
     const catCost = items.reduce(function (sum, item) { return sum + item.calc.total; }, 0);
     const catPayroll = items.reduce(function (sum, item) { return sum + item.calc.payroll; }, 0);
-    html += '<tr class="cat-row"><td colspan="10">' + esc(cat) + '</td>' +
+    html += '<tr class="cat-row"><td colspan="9">' + esc(cat) + '</td>' +
       '<td class="col-cost">' + money(catCost) + '</td>' +
       '<td class="col-cost">' + money(catPayroll) + '</td><td></td></tr>';
 
@@ -443,7 +442,6 @@ function renderEstimate(totals) {
           coeffOptions(row) + '</select></td>' +
         '<td class="col-hours">' + fmt(calc.laborHours, 1) + '</td>' +
         '<td class="col-mhours">' + fmt(calc.machineHours, 2) + '</td>' +
-        '<td class="col-mhours">' + (calc.machine ? fmt(calc.billedMachineHours, 1) : '—') + '</td>' +
         '<td class="col-cost">' + (calc.incomplete ? 'Нужны цены' : money(calc.total, 2)) + '</td>' +
         '<td class="col-cost">' + money(calc.payroll, 2) + '</td>' +
         '<td class="col-actions">' +
@@ -1359,7 +1357,7 @@ function estimateAoa() {
     [totals.rows.some(function (item) { return item.calc.incomplete; }) ? 'Предварительный итог: есть ресурсы без цены' : ''],
     [],
     ['№', 'Шифр', 'Наименование работ', 'Ед. изм.', 'Объём', 'Норма чел.-ч/ед.', 'Коэф.',
-      'Чел.-ч', 'Маш.-ч', 'Маш.-ч к оплате', 'Стоимость, ₽', 'Плановый ФОТ, ₽']
+      'Чел.-ч', 'Маш.-ч', 'Стоимость, ₽', 'Плановый ФОТ, ₽']
   ];
 
   let n = 0;
@@ -1372,8 +1370,7 @@ function estimateAoa() {
       const c = item.calc;
       aoa.push([
         n, item.work.code, item.work.name, inputUnit(item.work), item.calc.vol,
-        c.norm, c.coeff, c.laborHours, c.machineHours,
-        c.machine ? c.billedMachineHours : '', c.incomplete ? 'Нужны цены' : c.total, c.payroll
+        c.norm, c.coeff, c.laborHours, c.machineHours, c.incomplete ? 'Нужны цены' : c.total, c.payroll
       ]);
     });
   });
@@ -1405,7 +1402,7 @@ function exportXlsx() {
   const ws = XLSX.utils.aoa_to_sheet(built.aoa);
   ws['!cols'] = [
     { wch: 5 }, { wch: 14 }, { wch: 70 }, { wch: 14 }, { wch: 10 }, { wch: 12 }, { wch: 8 },
-    { wch: 10 }, { wch: 10 }, { wch: 14 }, { wch: 16 }, { wch: 16 }
+    { wch: 10 }, { wch: 10 }, { wch: 16 }, { wch: 16 }
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Смета');
 
